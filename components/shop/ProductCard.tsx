@@ -1,14 +1,15 @@
-import { getProductDisplayPrice } from '@/app/lib/shop-pricing';
-import type { HttpTypes } from '@medusajs/types';
+import { formatMoney } from '@/app/lib/shop-pricing';
+import type { ShopProduct } from '@/app/lib/shop-types';
 import Image from 'next/image';
 import Link from 'next/link';
 
 type ProductCardProps = {
-  product: HttpTypes.StoreProduct;
+  product: ShopProduct;
 };
 
 export function ProductCard({ product }: ProductCardProps) {
-  const price = getProductDisplayPrice(product);
+  const price = formatMoney(product.unitAmount, product.currency);
+  const image = product.images[0];
   const href = `/shop/${product.handle}`;
 
   return (
@@ -17,10 +18,10 @@ export function ProductCard({ product }: ProductCardProps) {
         href={href}
         className="block w-full min-w-0 aspect-square overflow-hidden rounded-lg bg-gray-800/60 focus:outline-hidden focus:ring-2 focus:ring-red-600 focus:ring-offset-2 focus:ring-offset-black"
       >
-        {product.thumbnail ? (
+        {image ? (
           <Image
-            src={product.thumbnail}
-            alt={product.title}
+            src={image}
+            alt={product.name}
             className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
             width={500}
             height={500}
@@ -37,7 +38,7 @@ export function ProductCard({ product }: ProductCardProps) {
       <div className="mt-3 space-y-1">
         <h2 className="font-cinzel text-lg md:text-xl leading-snug">
           <Link href={href} className="text-white hover:text-red-600 transition-colors">
-            {product.title}
+            {product.name}
           </Link>
         </h2>
         {price ? (

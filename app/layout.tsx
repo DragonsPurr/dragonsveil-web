@@ -2,10 +2,6 @@ import { Analytics } from "@vercel/analytics/next"
 import { headers } from 'next/headers';
 import Script from 'next/script';
 import { LayoutSwitcher } from './LayoutSwitcher';
-import { getCustomerAvatarProxyUrl } from './lib/customer-avatar';
-import { getCustomerDisplayName } from './lib/customer-display';
-import { retrieveLoggedInCustomer } from './lib/medusa-auth';
-import { getShopCartNavPreview } from './lib/medusa-cart';
 import { listShopCategories } from './lib/shop';
 import { logoTypes, siteInfo } from './lib/constants';
 import { getSiteSettingsSocialLinks } from './lib/site-settings';
@@ -70,14 +66,7 @@ function isShopPath(pathname: string): boolean {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const pathname = (await headers()).get('x-pathname') ?? '';
-  const shopNavData = isShopPath(pathname)
-    ? await Promise.all([
-        listShopCategories(),
-        getShopCartNavPreview(),
-        retrieveLoggedInCustomer(),
-      ])
-    : null;
-  const [shopCategories, cart, customer] = shopNavData ?? [[], undefined, null];
+  const shopCategories = isShopPath(pathname) ? await listShopCategories() : [];
   const socialLinks = await getSiteSettingsSocialLinks();
 
   return (
@@ -100,10 +89,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </Script>
         <LayoutSwitcher
           shopCategories={shopCategories}
-          cart={cart}
-          isCustomerLoggedIn={customer != null}
-          customerDisplayName={customer ? getCustomerDisplayName(customer) : null}
-          customerAvatarUrl={customer ? getCustomerAvatarProxyUrl(customer) : null}
           socialLinks={socialLinks}
         >
           {children}

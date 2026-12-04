@@ -17,6 +17,7 @@ type CartQuantityControlsProps = {
   decreaseLabel: string;
   increaseLabel: string;
   size?: 'sm' | 'md';
+  increaseDisabled?: boolean;
 };
 
 function QuantityIconButton({
@@ -63,6 +64,7 @@ export function CartQuantityControls({
   decreaseLabel,
   increaseLabel,
   size = 'md',
+  increaseDisabled = false,
 }: CartQuantityControlsProps) {
   const buttonClass = size === 'sm' ? 'w-7 h-7' : 'w-9 h-9';
   const iconSize = size === 'sm' ? '1.125rem' : '1.35rem';
@@ -87,7 +89,7 @@ export function CartQuantityControls({
         icon={boxiconsPlusSquare}
         filledIcon={boxiconsPlusSquareFilled}
         label={increaseLabel}
-        disabled={pending}
+        disabled={pending || increaseDisabled}
         onClick={() => onQuantity(lineId, quantity + 1)}
         buttonClass={buttonClass}
         iconSize={iconSize}
