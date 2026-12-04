@@ -10,8 +10,8 @@ describe('Contact page', () => {
 
   it('renders phone link with tel href', () => {
     render(<Contact />);
-    const phoneLink = screen.getByRole('link', { name: /\+1 \(416\) 555-1234/i });
-    expect(phoneLink).toHaveAttribute('href', 'tel:14165551234');
+    const phoneLink = screen.getByRole('link', { name: /\+1 \(289\) 269-2529/i });
+    expect(phoneLink).toHaveAttribute('href', 'tel:12892692529');
   });
 
   it('renders support email links', () => {
@@ -22,7 +22,7 @@ describe('Contact page', () => {
     );
     expect(screen.getByRole('link', { name: /general inquiries/i })).toHaveAttribute(
       'href',
-      expect.stringContaining('info@dragonsveil.ca')
+      expect.stringContaining('info@dragonspurr.ca')
     );
     expect(screen.getByRole('link', { name: /billing inquiries/i })).toHaveAttribute(
       'href',
