@@ -14,9 +14,26 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const { handle } = await params;
   const result = await retrieveShopProduct(handle);
   if (!result.ok) return { title: 'Product' };
+  const { product } = result;
+  const description = product.description ?? undefined;
+  const image = product.images[0];
   return {
-    title: result.product.name,
-    description: result.product.description ?? undefined,
+    title: product.name,
+    description,
+    alternates: { canonical: `/shop/${product.handle}` },
+    openGraph: {
+      type: 'website',
+      title: product.name,
+      description,
+      url: `/shop/${product.handle}`,
+      ...(image ? { images: [{ url: image, alt: product.name }] } : {}),
+    },
+    twitter: {
+      card: image ? 'summary_large_image' : 'summary',
+      title: product.name,
+      description,
+      ...(image ? { images: [image] } : {}),
+    },
   };
 }
 
