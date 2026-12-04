@@ -20,7 +20,22 @@ Product metadata:
 | `one_of_a_kind` | `true` caps quantity at 1; the webhook archives the product once it sells. |
 | `shipping_rates` | Comma-separated `shr_` IDs for this item (e.g. oversized canvases). Otherwise `STRIPE_DEFAULT_SHIPPING_RATES` is used. |
 
-Product photos go in the product's images in Stripe (or any allowed image host in `next.config.ts`). See `.env.example` for the environment variables, and point a Stripe webhook at `/api/stripe/webhook` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`.
+Product photos go in the product's images in Stripe (or any allowed image host in `next.config.ts`). The first image is also used for the product page's Open Graph preview. See `.env.example` for the environment variables.
+
+### Webhook
+
+Point a Stripe webhook at `/api/stripe/webhook` and subscribe it to:
+
+- `checkout.session.completed` and `checkout.session.async_payment_succeeded`: archives sold one-of-a-kind products.
+- `product.created`, `product.updated`, `product.deleted`, `price.created`, `price.updated`, `price.deleted`: refreshes the shop.
+
+### Caching
+
+Shop pages read the catalogue from a data cache (tag `shop-catalogue`, 60-second TTL). The webhook expires it on product and price changes, so edits in the Stripe Dashboard show up within seconds; without the webhook they show up within a minute. Checkout always reads the catalogue fresh from Stripe, so prices and availability are checked live before charging.
+
+### Local development
+
+Use test-mode keys only. Run `stripe listen --forward-to localhost:3000/api/stripe/webhook` alongside `npm run dev` and put the printed `whsec_` secret in `STRIPE_WEBHOOK_SECRET` in `.env.local`. To create test fixtures in a test-mode account, run `node --env-file=.env.local scripts/seed-test-shop.mts` (it refuses live keys and only touches its own fixtures).
 
 ## Deployment
 
