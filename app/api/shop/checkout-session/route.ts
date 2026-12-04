@@ -42,6 +42,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: plan.error }, { status: 409 });
   }
 
+  // Never fall back to free shipping: a missing STRIPE_DEFAULT_SHIPPING_RATES is a config error.
+  if (plan.shippingRateIds.length === 0) {
+    console.error('checkout-session: no shipping rates configured (STRIPE_DEFAULT_SHIPPING_RATES)');
+    return NextResponse.json(
+      { error: 'Checkout is temporarily unavailable. Please try again later.' },
+      { status: 503 }
+    );
+  }
+
   const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || request.nextUrl.origin;
 
   try {
@@ -51,9 +60,7 @@ export async function POST(request: NextRequest) {
       line_items: plan.lineItems,
       automatic_tax: { enabled: true },
       shipping_address_collection: { allowed_countries: shipToCountries() },
-      ...(plan.shippingRateIds.length > 0
-        ? { shipping_options: plan.shippingRateIds.map((shipping_rate) => ({ shipping_rate })) }
-        : {}),
+      shipping_options: plan.shippingRateIds.map((shipping_rate) => ({ shipping_rate })),
       billing_address_collection: 'auto',
       phone_number_collection: { enabled: false },
       metadata: { brand: getShopBrand() },

@@ -147,6 +147,23 @@ describe('POST /api/shop/checkout-session', () => {
     ]);
   });
 
+  it('refuses checkout instead of shipping free when no shipping rates are configured', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    delete process.env.STRIPE_DEFAULT_SHIPPING_RATES;
+    const res = await post({ items: [{ priceId: 'price_mask', quantity: 1 }] });
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(await res.json())).not.toContain('STRIPE_');
+    expect(sessionsCreate).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('still uses a product\'s own rates when the defaults are missing', async () => {
+    delete process.env.STRIPE_DEFAULT_SHIPPING_RATES;
+    const res = await post({ items: [{ priceId: 'price_canvas', quantity: 1 }] });
+    expect(res.status).toBe(200);
+    expect(sessionsCreate.mock.calls[0][0].shipping_options).toHaveLength(2);
+  });
+
   it('reads the catalogue fresh on every request', async () => {
     await post({ items: [{ priceId: 'price_mask', quantity: 1 }] });
     await post({ items: [{ priceId: 'price_mask', quantity: 1 }] });
