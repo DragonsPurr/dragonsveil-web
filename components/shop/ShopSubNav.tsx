@@ -1,34 +1,15 @@
 'use client';
 
-import type { ShopCategoryNavItem } from '@/app/lib/shop';
-import type { ShopCartNavPreview } from '@/app/lib/medusa-cart';
-import { AccountNavDropdown } from '@/components/shop/AccountNavDropdown';
+import type { ShopCategoryNavItem } from '@/app/lib/shop-types';
 import { CartNavDropdown } from '@/components/shop/CartNavDropdown';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 type ShopSubNavProps = {
   categories?: ShopCategoryNavItem[];
-  cart?: ShopCartNavPreview;
-  isCustomerLoggedIn?: boolean;
-  customerDisplayName?: string | null;
-  customerAvatarUrl?: string | null;
 };
 
-const emptyCart: ShopCartNavPreview = {
-  itemCount: 0,
-  items: [],
-  total: null,
-  currencyCode: null,
-};
-
-export function ShopSubNav({
-  categories = [],
-  cart = emptyCart,
-  isCustomerLoggedIn = false,
-  customerDisplayName = null,
-  customerAvatarUrl = null,
-}: ShopSubNavProps) {
+export function ShopSubNav({ categories = [] }: ShopSubNavProps) {
   const pathname = usePathname();
 
   const isBrowseActive =
@@ -38,17 +19,6 @@ export function ShopSubNav({
     active
       ? 'text-white no-underline font-cinzel text-sm md:text-base'
       : 'text-white/90 no-underline hover:text-white font-cinzel text-sm md:text-base';
-
-  const isPathActive = (href: string) =>
-    href === '/shop'
-      ? pathname === '/shop'
-      : pathname === href || (pathname?.startsWith(`${href}/`) ?? false);
-
-  const isAccountActive =
-    isPathActive('/shop/account') ||
-    isPathActive('/shop/orders') ||
-    pathname === '/shop/login' ||
-    pathname === '/shop/signup';
 
   return (
     <nav
@@ -107,14 +77,7 @@ export function ShopSubNav({
           </div>
         </li>
         <li className="ml-auto flex items-center gap-2 md:gap-3">
-          <AccountNavDropdown
-            isCustomerLoggedIn={isCustomerLoggedIn}
-            customerDisplayName={customerDisplayName}
-            customerAvatarUrl={customerAvatarUrl}
-            linkClass={linkClass}
-            isAccountActive={isAccountActive}
-          />
-          <CartNavDropdown cart={cart} linkClass={linkClass} />
+          <CartNavDropdown linkClass={linkClass} />
         </li>
       </ul>
     </nav>

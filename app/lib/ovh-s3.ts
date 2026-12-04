@@ -14,16 +14,8 @@ export function isOvhS3Configured(): boolean {
   return Boolean(endpoint && accessKeyId && secretAccessKey);
 }
 
-export function getOvhUserAssetsBucket(): string | undefined {
-  return process.env.OVH_USER_ASSETS_S3_BUCKET?.trim();
-}
-
 export function getOvhSiteAssetsBucket(): string | undefined {
   return process.env.OVH_SITE_ASSETS_S3_BUCKET?.trim();
-}
-
-export function isOvhUserAssetsConfigured(): boolean {
-  return isOvhS3Configured() && Boolean(getOvhUserAssetsBucket());
 }
 
 export function isOvhSiteAssetsConfigured(): boolean {

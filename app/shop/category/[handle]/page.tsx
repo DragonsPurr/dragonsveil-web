@@ -15,10 +15,7 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   const { handle } = await params;
   const result = await retrieveShopCategoryByHandle(handle);
   if (!result.ok) return { title: 'Category' };
-  return {
-    title: result.category.name,
-    description: result.category.description ?? undefined,
-  };
+  return { title: result.category.name };
 }
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
@@ -40,7 +37,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
   }
 
   const { category } = categoryResult;
-  const productsResult = await listShopProducts(24, category.id);
+  const productsResult = await listShopProducts(category.handle);
 
   return (
     <div className="container mx-auto w-full">
@@ -51,9 +48,6 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
       </p>
       <header className="mb-8 md:mb-12">
         <h1 className="dp-page-header">{category.name}</h1>
-        {category.description ? (
-          <p className="dp-body-text max-w-3xl">{category.description}</p>
-        ) : null}
       </header>
 
       {!productsResult.ok ? (

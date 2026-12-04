@@ -149,6 +149,6 @@ describe('All expected links are present and resolve to correct targets', () => 
     const { container } = render(<Contact />);
     const hrefs = getLinkHrefs(container);
     expect(hrefs.some((h) => h.startsWith('tel:'))).toBe(true);
-    expect(hrefs.some((h) => h.includes('info@dragonsveil.ca'))).toBe(true);
+    expect(hrefs.some((h) => h.includes('info@dragonspurr.ca'))).toBe(true);
   });
 });

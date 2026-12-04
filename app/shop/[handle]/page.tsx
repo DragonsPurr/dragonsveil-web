@@ -1,4 +1,4 @@
-import { getProductDisplayPrice } from '@/app/lib/shop-pricing';
+import { formatMoney } from '@/app/lib/shop-pricing';
 import { retrieveShopProduct } from '@/app/lib/shop';
 import { ProductPurchase } from '@/components/shop/ProductPurchase';
 import type { Metadata } from 'next';
@@ -14,9 +14,26 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const { handle } = await params;
   const result = await retrieveShopProduct(handle);
   if (!result.ok) return { title: 'Product' };
+  const { product } = result;
+  const description = product.description ?? undefined;
+  const image = product.images[0];
   return {
-    title: result.product.title,
-    description: result.product.description ?? undefined,
+    title: product.name,
+    description,
+    alternates: { canonical: `/shop/${product.handle}` },
+    openGraph: {
+      type: 'website',
+      title: product.name,
+      description,
+      url: `/shop/${product.handle}`,
+      ...(image ? { images: [{ url: image, alt: product.name }] } : {}),
+    },
+    twitter: {
+      card: image ? 'summary_large_image' : 'summary',
+      title: product.name,
+      description,
+      ...(image ? { images: [image] } : {}),
+    },
   };
 }
 
@@ -44,7 +61,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   const { product } = result;
-  const price = getProductDisplayPrice(product);
+  const price = formatMoney(product.unitAmount, product.currency);
+  const [mainImage, ...moreImages] = product.images;
 
   return (
     <div className="container mx-auto w-full">
@@ -55,28 +73,36 @@ export default async function ProductPage({ params }: ProductPageProps) {
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-start">
-        <div className="rounded-lg overflow-hidden bg-gray-800/60 aspect-square max-w-lg w-full">
-          {product.thumbnail ? (
-            <Image
-              src={product.thumbnail}
-              alt={product.title}
-              className="w-full h-full object-cover"
-              width={800}
-              height={800}
-              priority
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center font-cormorant_garamond text-gray-400 text-xl">
-              No image
-            </div>
-          )}
+        <div className="space-y-4 max-w-lg w-full">
+          <div className="rounded-lg overflow-hidden bg-gray-800/60 aspect-square">
+            {mainImage ? (
+              <Image
+                src={mainImage}
+                alt={product.name}
+                className="w-full h-full object-cover"
+                width={800}
+                height={800}
+                priority
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center font-cormorant_garamond text-gray-400 text-xl">
+                No image
+              </div>
+            )}
+          </div>
+          {moreImages.length > 0 ? (
+            <ul className="grid grid-cols-4 gap-2">
+              {moreImages.map((src) => (
+                <li key={src} className="rounded-sm overflow-hidden bg-gray-800/60 aspect-square">
+                  <Image src={src} alt="" width={200} height={200} className="w-full h-full object-cover" />
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
 
         <div className="space-y-4">
-          <h1 className="dp-page-header mb-0">{product.title}</h1>
-          {product.subtitle ? (
-            <p className="font-cormorant_garamond text-2xl text-gray-300">{product.subtitle}</p>
-          ) : null}
+          <h1 className="dp-page-header mb-0">{product.name}</h1>
           {price ? (
             <p className="font-cinzel_decorative text-3xl text-red-600">{price}</p>
           ) : null}

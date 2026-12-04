@@ -1,59 +1,63 @@
 'use client';
 
-import { formatVariantPrice } from '@/app/lib/shop-pricing';
-import type { HttpTypes } from '@medusajs/types';
-import { AddToCartButton } from '@/components/shop/AddToCartButton';
+import type { ShopProduct } from '@/app/lib/shop-types';
+import { useCart } from '@/components/shop/CartProvider';
+import Link from 'next/link';
 import { useState } from 'react';
 
 type ProductPurchaseProps = {
-  product: HttpTypes.StoreProduct;
+  product: ShopProduct;
 };
 
 export function ProductPurchase({ product }: ProductPurchaseProps) {
-  const variants = product.variants ?? [];
-  const [selectedVariantId, setSelectedVariantId] = useState(variants[0]?.id ?? '');
+  const { addProduct, lines, ready } = useCart();
+  const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState(false);
 
-  if (variants.length === 0) {
-    return <p className="dp-body-text text-gray-400">This product has no purchasable variants.</p>;
-  }
+  const inCart = lines.find((l) => l.priceId === product.priceId);
+  const soldOutForCart = product.oneOfAKind && Boolean(inCart);
 
-  const selectedVariant = variants.find((v) => v.id === selectedVariantId) ?? variants[0];
+  const handleClick = () => {
+    setError(null);
+    const result = addProduct(product, 1);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setAdded(true);
+  };
 
   return (
-    <div className="pt-4 border-t border-red-900/60 space-y-4">
-      {variants.length > 1 ? (
-        <div>
-          <label htmlFor="variant" className="dp-form-label">
-            Variant
-          </label>
-          <select
-            id="variant"
-            value={selectedVariantId}
-            onChange={(e) => setSelectedVariantId(e.target.value)}
-            className="dp-form-input max-w-md"
-          >
-            {variants.map((variant) => {
-              const price = formatVariantPrice(variant.calculated_price);
-              const label =
-                variant.title !== 'Default variant'
-                  ? `${variant.title}${price ? ` — ${price}` : ''}`
-                  : `${product.title}${price ? ` — ${price}` : ''}`;
-              return (
-                <option key={variant.id} value={variant.id}>
-                  {label}
-                </option>
-              );
-            })}
-          </select>
-        </div>
-      ) : (
-        selectedVariant && formatVariantPrice(selectedVariant.calculated_price) ? (
-          <p className="font-cinzel_decorative text-2xl text-red-600">
-            {formatVariantPrice(selectedVariant.calculated_price)}
-          </p>
-        ) : null
-      )}
-      <AddToCartButton variantId={selectedVariantId} />
+    <div className="pt-4 border-t border-red-900/60 space-y-3">
+      {product.oneOfAKind ? (
+        <p className="font-cormorant_garamond text-lg text-gray-300 italic">One of a kind — only one available.</p>
+      ) : null}
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={!ready || soldOutForCart}
+        className="dp-form-button"
+      >
+        {soldOutForCart ? 'In your cart' : 'Add to cart'}
+      </button>
+      {added || inCart ? (
+        <p className="font-cormorant_garamond text-lg text-gray-300" role="status">
+          {inCart ? 'In your cart.' : 'Added.'}{' '}
+          <Link href="/shop/cart" className="dp-link">
+            View cart
+          </Link>{' '}
+          or{' '}
+          <Link href="/shop/checkout" className="dp-link">
+            check out
+          </Link>
+          .
+        </p>
+      ) : null}
+      {error ? (
+        <p className="text-red-400 font-cormorant_garamond text-base" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

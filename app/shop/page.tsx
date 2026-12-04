@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Shop',
-  description: "Browse Dragon's Purr Crafts and Sundry products.",
+  description: "Browse handmade pieces from Dragon's Veil Productions.",
 };
 
 export default async function ShopPage() {
@@ -15,7 +15,7 @@ export default async function ShopPage() {
       <header className="mb-8 md:mb-12">
         <h1 className="dp-page-header">Shop</h1>
         <p className="dp-body-text max-w-3xl">
-          Browse our latest products. Prices are shown for your region when available.
+          Browse our latest pieces. Prices are in Canadian dollars; tax and shipping are calculated at checkout.
         </p>
       </header>
 
@@ -27,7 +27,7 @@ export default async function ShopPage() {
           {result.error}
         </div>
       ) : result.products.length === 0 ? (
-        <p className="dp-body-text">No products are available yet. Add products in Medusa Admin.</p>
+        <p className="dp-body-text">No products are available yet — check back soon.</p>
       ) : (
         <>
           <p className="font-cormorant_garamond text-lg text-gray-300 mb-6">

@@ -1,165 +1,172 @@
-import type { HttpTypes } from '@medusajs/types';
-import { formatMedusaError, isMedusaConfigured, sdk } from '@/app/lib/medusa';
-import { getDefaultRegionId } from '@/app/lib/medusa-region';
+import 'server-only';
+import { unstable_cache } from 'next/cache';
+import { cache } from 'react';
+import type Stripe from 'stripe';
+import { getShopBrand, getStripe, isStripeConfigured } from '@/app/lib/stripe';
+import type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
+import { parseIdList } from '@/app/lib/checkout';
 
-export {
-  formatMoney,
-  formatVariantPrice,
-  getProductDisplayPrice,
-} from '@/app/lib/shop-pricing';
+export { formatMoney } from '@/app/lib/shop-pricing';
+export type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
 
-export type ShopCategoryNavItem = {
-  id: string;
-  name: string;
-  handle: string;
-};
+/**
+ * Catalogue lives in Stripe. Product metadata used by this site:
+ *   brand            required — must equal SHOP_BRAND (default "dragonsveil")
+ *   handle           optional — URL slug; defaults to a slug of the product name
+ *   category         optional — category slug, e.g. "masks" (shown title-cased in the nav)
+ *   one_of_a_kind    optional — "true" caps quantity at 1 and archives the product once sold
+ *   shipping_rates   optional — comma-separated shr_ IDs offered when this item is in the cart
+ */
 
-export type ShopProductsResult =
-  | {
-      ok: true;
-      products: HttpTypes.StoreProduct[];
-      count: number;
-      regionId: string;
-    }
-  | {
-      ok: false;
-      error: string;
-      code: 'missing_config' | 'api_error';
-    };
+type ShopError = { ok: false; error: string; code: 'missing_config' | 'api_error' };
 
-export type ShopCategoryResult =
-  | { ok: true; category: HttpTypes.StoreProductCategory }
+export type ShopProductsResult = { ok: true; products: ShopProduct[]; count: number } | ShopError;
+
+export type ShopProductResult =
+  | { ok: true; product: ShopProduct }
   | { ok: false; error: string; code: 'missing_config' | 'not_found' | 'api_error' };
 
-export async function listShopCategories(): Promise<ShopCategoryNavItem[]> {
-  if (!isMedusaConfigured()) return [];
+export type ShopCategoryResult =
+  | { ok: true; category: ShopCategoryNavItem }
+  | { ok: false; error: string; code: 'missing_config' | 'not_found' | 'api_error' };
 
-  try {
-    const { product_categories } = await sdk.store.category.list({
-      limit: 100,
-      fields: 'id,name,handle',
-    });
+const MISSING_CONFIG: ShopError = {
+  ok: false,
+  code: 'missing_config',
+  error: 'The shop is not open yet. Please check back soon.',
+};
 
-    return (product_categories ?? [])
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((c) => ({ id: c.id, name: c.name, handle: c.handle }));
-  } catch {
-    return [];
+export function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function titleCase(slug: string): string {
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+export function toShopProduct(product: Stripe.Product, brand: string): ShopProduct | null {
+  if (!product.active) return null;
+  if ((product.metadata?.brand ?? '') !== brand) return null;
+
+  const price = product.default_price;
+  if (!price || typeof price === 'string') return null;
+  if (!price.active || price.type !== 'one_time' || price.unit_amount == null) return null;
+
+  const handle = product.metadata?.handle?.trim() || slugify(product.name) || product.id;
+
+  return {
+    id: product.id,
+    handle,
+    name: product.name,
+    description: product.description ?? null,
+    images: product.images ?? [],
+    category: product.metadata?.category?.trim() || null,
+    priceId: price.id,
+    unitAmount: price.unit_amount,
+    currency: price.currency,
+    oneOfAKind: product.metadata?.one_of_a_kind === 'true',
+    shippingRateIds: parseIdList(product.metadata?.shipping_rates),
+  };
+}
+
+/** Cache tag for the brand catalogue; the Stripe webhook expires it on product/price changes. */
+export const CATALOGUE_CACHE_TAG = 'shop-catalogue';
+/** Upper bound on staleness if a webhook is missed. */
+const CATALOGUE_TTL_SECONDS = 60;
+
+const LOAD_FAILED: ShopError = {
+  ok: false,
+  code: 'api_error',
+  error: 'The shop could not be loaded right now. Please try again shortly.',
+};
+
+/** Reads every sellable product for this brand straight from Stripe. Throws on API errors. */
+async function fetchCatalogueFromStripe(brand: string): Promise<ShopProduct[]> {
+  const products: ShopProduct[] = [];
+  for await (const product of getStripe().products.list({
+    active: true,
+    limit: 100,
+    expand: ['data.default_price'],
+  })) {
+    const mapped = toShopProduct(product, brand);
+    if (mapped) products.push(mapped);
   }
+  products.sort((a, b) => a.name.localeCompare(b.name));
+  return products;
+}
+
+// Errors throw out of the cached function, so failures are never cached.
+const fetchCachedCatalogue = unstable_cache(fetchCatalogueFromStripe, ['shop-catalogue-v1'], {
+  tags: [CATALOGUE_CACHE_TAG],
+  revalidate: CATALOGUE_TTL_SECONDS,
+});
+
+async function loadCatalogueWith(
+  fetcher: (brand: string) => Promise<ShopProduct[]>
+): Promise<ShopProductsResult> {
+  if (!isStripeConfigured()) return MISSING_CONFIG;
+  try {
+    const products = await fetcher(getShopBrand());
+    return { ok: true, products, count: products.length };
+  } catch (err) {
+    console.error('shop catalogue load failed', err);
+    return LOAD_FAILED;
+  }
+}
+
+/** Sellable products for this brand, from the short-lived data cache. Use for browsing pages. */
+export const loadCatalogue = cache(() => loadCatalogueWith(fetchCachedCatalogue));
+
+/** Sellable products read fresh from Stripe, bypassing the cache. Use when charging money. */
+export function loadFreshCatalogue(): Promise<ShopProductsResult> {
+  return loadCatalogueWith(fetchCatalogueFromStripe);
+}
+
+export async function listShopProducts(categoryHandle?: string): Promise<ShopProductsResult> {
+  const result = await loadCatalogue();
+  if (!result.ok || !categoryHandle) return result;
+  const products = result.products.filter((p) => p.category === categoryHandle);
+  return { ok: true, products, count: products.length };
+}
+
+export async function retrieveShopProduct(handle: string): Promise<ShopProductResult> {
+  const result = await loadCatalogue();
+  if (!result.ok) return result;
+  const product = result.products.find((p) => p.handle === handle);
+  if (!product) return { ok: false, code: 'not_found', error: 'Product not found.' };
+  return { ok: true, product };
+}
+
+export async function listShopCategories(): Promise<ShopCategoryNavItem[]> {
+  const result = await loadCatalogue();
+  if (!result.ok) return [];
+
+  const categories = new Map<string, ShopCategoryNavItem>();
+  for (const product of result.products) {
+    if (!product.category || categories.has(product.category)) continue;
+    categories.set(product.category, {
+      id: product.category,
+      handle: product.category,
+      name: titleCase(product.category),
+    });
+  }
+  return [...categories.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function retrieveShopCategoryByHandle(handle: string): Promise<ShopCategoryResult> {
-  if (!isMedusaConfigured()) {
-    return {
-      ok: false,
-      code: 'missing_config',
-      error: 'Medusa is not configured.',
-    };
-  }
-
-  try {
-    const { product_categories } = await sdk.store.category.list({
-      handle,
-      limit: 1,
-      fields: 'id,name,handle,description',
-    });
-    const category = product_categories[0];
-    if (!category) {
-      return { ok: false, code: 'not_found', error: 'Category not found.' };
-    }
-    return { ok: true, category };
-  } catch (err) {
-    return {
-      ok: false,
-      code: 'api_error',
-      error: formatMedusaError(err, 'Failed to load category from Medusa.'),
-    };
-  }
-}
-
-export async function listShopProducts(
-  limit = 24,
-  categoryId?: string
-): Promise<ShopProductsResult> {
-  if (!isMedusaConfigured()) {
-    return {
-      ok: false,
-      code: 'missing_config',
-      error:
-        'Medusa is not configured. Add MEDUSA_PUBLISHABLE_KEY (or NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY) to your environment (create one in Medusa Admin → Settings → Publishable API Keys).',
-    };
-  }
-
-  try {
-    const regionId = await getDefaultRegionId();
-    if (!regionId) {
-      return {
-        ok: false,
-        code: 'api_error',
-        error: 'No sales regions found in Medusa. Add a region in Medusa Admin before listing products.',
-      };
-    }
-
-    const { products, count } = await sdk.store.product.list({
-      limit,
-      region_id: regionId,
-      ...(categoryId ? { category_id: categoryId } : {}),
-      fields: '*variants.calculated_price',
-    });
-
-    return { ok: true, products, count, regionId };
-  } catch (err) {
-    return {
-      ok: false,
-      code: 'api_error',
-      error: formatMedusaError(err, 'Failed to load products from Medusa.'),
-    };
-  }
-}
-
-export async function retrieveShopProduct(
-  handle: string
-): Promise<
-  | { ok: true; product: HttpTypes.StoreProduct; regionId: string }
-  | { ok: false; error: string; code: 'missing_config' | 'not_found' | 'api_error' }
-> {
-  if (!isMedusaConfigured()) {
-    return {
-      ok: false,
-      code: 'missing_config',
-      error:
-        'Medusa is not configured. Add MEDUSA_PUBLISHABLE_KEY (or NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY) to your environment.',
-    };
-  }
-
-  try {
-    const regionId = await getDefaultRegionId();
-    if (!regionId) {
-      return {
-        ok: false,
-        code: 'api_error',
-        error: 'No sales regions found in Medusa.',
-      };
-    }
-
-    const { products } = await sdk.store.product.list({
-      handle,
-      limit: 1,
-      region_id: regionId,
-      fields: '*variants.calculated_price,+variants.options,+variants.options.option',
-    });
-
-    const product = products[0];
-    if (!product) {
-      return { ok: false, code: 'not_found', error: 'Product not found.' };
-    }
-
-    return { ok: true, product, regionId };
-  } catch (err) {
-    return {
-      ok: false,
-      code: 'api_error',
-      error: formatMedusaError(err, 'Failed to load product from Medusa.'),
-    };
-  }
+  const result = await loadCatalogue();
+  if (!result.ok) return result;
+  const categories = await listShopCategories();
+  const category = categories.find((c) => c.handle === handle);
+  if (!category) return { ok: false, code: 'not_found', error: 'Category not found.' };
+  return { ok: true, category };
 }

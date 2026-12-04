@@ -1,10 +1,10 @@
 'use client';
 
-import type { ShopCartNavPreview } from '@/app/lib/medusa-cart';
-import type { ShopCategoryNavItem } from '@/app/lib/shop';
+import type { ShopCategoryNavItem } from '@/app/lib/shop-types';
 import type { NavSocialLink } from '@/app/lib/site-settings';
 import { Navigation } from '@/components/Navigation';
 import { Footer } from '@/components/Footer';
+import { CartProvider } from '@/components/shop/CartProvider';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -17,27 +17,12 @@ const ShopSubNav = dynamic(
 type LayoutSwitcherProps = {
   children: ReactNode;
   shopCategories?: ShopCategoryNavItem[];
-  cart?: ShopCartNavPreview;
-  isCustomerLoggedIn?: boolean;
-  customerDisplayName?: string | null;
-  customerAvatarUrl?: string | null;
   socialLinks?: NavSocialLink[];
-};
-
-const emptyCart: ShopCartNavPreview = {
-  itemCount: 0,
-  items: [],
-  total: null,
-  currencyCode: null,
 };
 
 export function LayoutSwitcher({
   children,
   shopCategories = [],
-  cart = emptyCart,
-  isCustomerLoggedIn = false,
-  customerDisplayName = null,
-  customerAvatarUrl = null,
   socialLinks = [],
 }: LayoutSwitcherProps) {
   const pathname = usePathname();
@@ -58,13 +43,7 @@ export function LayoutSwitcher({
       <header className="sticky top-0 z-50 w-full shrink-0">
         <Navigation embedded={isShop} socialLinks={socialLinks} />
         {isShop ? (
-          <ShopSubNav
-            categories={shopCategories}
-            cart={cart}
-            isCustomerLoggedIn={isCustomerLoggedIn}
-            customerDisplayName={customerDisplayName}
-            customerAvatarUrl={customerAvatarUrl}
-          />
+          <ShopSubNav categories={shopCategories} />
         ) : null}
       </header>
       <main
@@ -94,5 +73,5 @@ export function LayoutSwitcher({
     );
   }
 
-  return siteChrome;
+  return isShop ? <CartProvider>{siteChrome}</CartProvider> : siteChrome;
 }

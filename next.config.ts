@@ -17,11 +17,6 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: 'https',
-        hostname: 'dp-user-assets.s3.ca-east-tor.io.cloud.ovh.net',
-        pathname: '/**',
-      },
-      {
-        protocol: 'https',
         hostname: 'dp-shop-assets.s3.ca-east-tor.io.cloud.ovh.net',
         pathname: '/**',
       },
@@ -36,14 +31,9 @@ const nextConfig: NextConfig = {
         pathname: '/**',
       },
       {
-        protocol: 'http',
-        hostname: 'localhost',
-        port: '9000',
-        pathname: '/**',
-      },
-      {
+        // Product images uploaded directly in the Stripe Dashboard
         protocol: 'https',
-        hostname: 'medusa-public-images.s3.eu-west-1.amazonaws.com',
+        hostname: 'files.stripe.com',
         pathname: '/**',
       },
     ],
