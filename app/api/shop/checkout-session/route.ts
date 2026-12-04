@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type Stripe from 'stripe';
 import { parseCheckoutItems, parseIdList, planCheckout } from '@/app/lib/checkout';
-import { loadCatalogue } from '@/app/lib/shop';
-import { formatStripeError, getShopBrand, getStripe, isStripeConfigured } from '@/app/lib/stripe';
+import { loadFreshCatalogue } from '@/app/lib/shop';
+import { getShopBrand, getStripe, isStripeConfigured } from '@/app/lib/stripe';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Your cart is empty or invalid.' }, { status: 400 });
   }
 
-  const catalogue = await loadCatalogue();
+  const catalogue = await loadFreshCatalogue();
   if (!catalogue.ok) {
     return NextResponse.json({ error: catalogue.error }, { status: 502 });
   }
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error('checkout-session create failed', err);
     return NextResponse.json(
-      { error: formatStripeError(err, 'Could not start checkout.') },
+      { error: 'Could not start checkout. Please try again.' },
       { status: 502 }
     );
   }

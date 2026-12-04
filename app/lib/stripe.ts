@@ -23,9 +23,3 @@ export function getShopBrand(): string {
   return process.env.SHOP_BRAND?.trim() || 'dragonsveil';
 }
 
-export function formatStripeError(err: unknown, fallback: string): string {
-  if (err instanceof Stripe.errors.StripeError) {
-    return err.message || fallback;
-  }
-  return fallback;
-}

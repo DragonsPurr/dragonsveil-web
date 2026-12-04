@@ -1,7 +1,8 @@
 import 'server-only';
+import { unstable_cache } from 'next/cache';
 import { cache } from 'react';
 import type Stripe from 'stripe';
-import { formatStripeError, getShopBrand, getStripe, isStripeConfigured } from '@/app/lib/stripe';
+import { getShopBrand, getStripe, isStripeConfigured } from '@/app/lib/stripe';
 import type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
 import { parseIdList } from '@/app/lib/checkout';
 
@@ -32,7 +33,7 @@ export type ShopCategoryResult =
 const MISSING_CONFIG: ShopError = {
   ok: false,
   code: 'missing_config',
-  error: 'The shop is not configured yet. Add STRIPE_SECRET_KEY to the environment.',
+  error: 'The shop is not open yet. Please check back soon.',
 };
 
 export function slugify(value: string): string {
@@ -77,34 +78,58 @@ export function toShopProduct(product: Stripe.Product, brand: string): ShopProdu
   };
 }
 
-/** All sellable products for this brand. Cached per request. */
-export const loadCatalogue = cache(async (): Promise<ShopProductsResult> => {
+/** Cache tag for the brand catalogue; the Stripe webhook expires it on product/price changes. */
+export const CATALOGUE_CACHE_TAG = 'shop-catalogue';
+/** Upper bound on staleness if a webhook is missed. */
+const CATALOGUE_TTL_SECONDS = 60;
+
+const LOAD_FAILED: ShopError = {
+  ok: false,
+  code: 'api_error',
+  error: 'The shop could not be loaded right now. Please try again shortly.',
+};
+
+/** Reads every sellable product for this brand straight from Stripe. Throws on API errors. */
+async function fetchCatalogueFromStripe(brand: string): Promise<ShopProduct[]> {
+  const products: ShopProduct[] = [];
+  for await (const product of getStripe().products.list({
+    active: true,
+    limit: 100,
+    expand: ['data.default_price'],
+  })) {
+    const mapped = toShopProduct(product, brand);
+    if (mapped) products.push(mapped);
+  }
+  products.sort((a, b) => a.name.localeCompare(b.name));
+  return products;
+}
+
+// Errors throw out of the cached function, so failures are never cached.
+const fetchCachedCatalogue = unstable_cache(fetchCatalogueFromStripe, ['shop-catalogue-v1'], {
+  tags: [CATALOGUE_CACHE_TAG],
+  revalidate: CATALOGUE_TTL_SECONDS,
+});
+
+async function loadCatalogueWith(
+  fetcher: (brand: string) => Promise<ShopProduct[]>
+): Promise<ShopProductsResult> {
   if (!isStripeConfigured()) return MISSING_CONFIG;
-
   try {
-    const stripe = getStripe();
-    const brand = getShopBrand();
-    const products: ShopProduct[] = [];
-
-    for await (const product of stripe.products.list({
-      active: true,
-      limit: 100,
-      expand: ['data.default_price'],
-    })) {
-      const mapped = toShopProduct(product, brand);
-      if (mapped) products.push(mapped);
-    }
-
-    products.sort((a, b) => a.name.localeCompare(b.name));
+    const products = await fetcher(getShopBrand());
     return { ok: true, products, count: products.length };
   } catch (err) {
-    return {
-      ok: false,
-      code: 'api_error',
-      error: formatStripeError(err, 'Failed to load products.'),
-    };
+    console.error('shop catalogue load failed', err);
+    return LOAD_FAILED;
   }
-});
+}
+
+/** Sellable products for this brand, from the short-lived data cache. Use for browsing pages. */
+export const loadCatalogue = cache(() => loadCatalogueWith(fetchCachedCatalogue));
+
+/** Sellable products read fresh from Stripe, bypassing the cache. Use when charging money. */
+export function loadFreshCatalogue(): Promise<ShopProductsResult> {
+  return loadCatalogueWith(fetchCatalogueFromStripe);
+}
 
 export async function listShopProducts(categoryHandle?: string): Promise<ShopProductsResult> {
   const result = await loadCatalogue();
