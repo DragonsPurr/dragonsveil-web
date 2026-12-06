@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import Image from 'next/image';
+import Image, { getImageProps } from 'next/image';
 
 const PHOTOS_PER_PAGE = 18;
 
@@ -13,6 +13,42 @@ interface PortfolioPhoto {
   urlMedium: string | null;
   urlLarge: string | null;
   urlModal: string | null;
+}
+
+/**
+ * Size props for the slideshow image. `sizes` matches the modal's `max-w-4xl`
+ * (56rem = 896px) so the optimizer is asked for a variant near the rendered size
+ * instead of the 3840px one a bare `width={1200}` picks on 2x screens. Grid
+ * prefetching uses the same props so it warms exactly the URL the modal requests.
+ */
+const MODAL_IMAGE_SIZE = {
+  width: 1200,
+  height: 800,
+  sizes: '(min-width: 928px) 896px, calc(100vw - 2rem)',
+} as const;
+
+function modalImageSrc(photo: PortfolioPhoto): string {
+  return photo.urlModal ?? photo.urlLarge ?? photo.urlMedium ?? '';
+}
+
+/** How many photos either side of the current one the slideshow preloads. */
+const SLIDESHOW_PRELOAD = 2;
+
+/** The current photo with its neighbours, in page order. */
+function slideshowWindow<T>(photos: T[], index: number): T[] {
+  if (index < 0) return [];
+  return photos.slice(Math.max(0, index - SLIDESHOW_PRELOAD), index + SLIDESHOW_PRELOAD + 1);
+}
+
+/** Starts fetching a photo's slideshow image so opening it is instant. */
+function prefetchModalImage(photo: PortfolioPhoto) {
+  const src = modalImageSrc(photo);
+  if (!src || typeof window === 'undefined') return;
+  const { props } = getImageProps({ src, alt: '', ...MODAL_IMAGE_SIZE });
+  const img = new window.Image();
+  if (props.sizes) img.sizes = props.sizes;
+  if (props.srcSet) img.srcset = props.srcSet;
+  img.src = props.src;
 }
 
 interface PortfolioData {
@@ -102,6 +138,8 @@ export default function Portfolio() {
               <button
                 type="button"
                 onClick={() => setModalPhoto(photo)}
+                onPointerEnter={() => prefetchModalImage(photo)}
+                onFocus={() => prefetchModalImage(photo)}
                 className={`${cellClass} p-0 border-0 text-left`}
                 aria-label={photo.title ? `View ${photo.title}` : 'View portfolio image'}
               >
@@ -206,13 +244,27 @@ export default function Portfolio() {
               </button>
             )}
             <div className="relative flex-1 min-h-0 rounded-lg overflow-hidden bg-gray-900">
-              <Image
-                src={modalPhoto.urlModal ?? modalPhoto.urlLarge ?? modalPhoto.urlMedium ?? ''}
-                alt={modalPhoto.title || 'Portfolio image'}
-                className="w-full h-auto max-h-[70vh] object-contain"
-                width={1200}
-                height={800}
-              />
+              {/*
+                The photos either side are rendered too, hidden and loaded eagerly,
+                each keyed by id. Flipping turns an already-loaded <img> visible instead of
+                swapping the src of one element and waiting for the network.
+              */}
+              {slideshowWindow(data.photos, currentIndex).map((photo) => {
+                const isCurrent = photo.id === modalPhoto.id;
+                return (
+                  <Image
+                    key={photo.id}
+                    src={modalImageSrc(photo)}
+                    alt={photo.title || 'Portfolio image'}
+                    className={isCurrent ? 'w-full h-auto max-h-[70vh] object-contain' : 'hidden'}
+                    aria-hidden={isCurrent ? undefined : true}
+                    data-slide={isCurrent ? 'current' : 'adjacent'}
+                    loading="eager"
+                    fetchPriority={isCurrent ? 'high' : 'low'}
+                    {...MODAL_IMAGE_SIZE}
+                  />
+                );
+              })}
             </div>
             <div className="mt-4 px-2 text-white">
               {modalPhoto.title && (
