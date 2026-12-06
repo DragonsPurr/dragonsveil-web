@@ -1,14 +1,18 @@
 import { sanityClient, urlFor, isSanityConfigured } from '@/app/lib/sanity';
+import { AGE_GATE_COOKIE } from '@/app/lib/age-gate-cookie';
 import type { NextRequest } from 'next/server';
 
 const PER_PAGE = 18;
 
+// Items without the field are SFW; `nsfw == $nsfw` alone would drop them from the public gallery.
+const PORTFOLIO_FILTER = `_type == "portfolioItem" && coalesce(nsfw, false) == $nsfw`;
+
 const PORTFOLIO_GROQ = `
-  count(*[_type == "portfolioItem"])
+  count(*[${PORTFOLIO_FILTER}])
 `;
 
 const PORTFOLIO_PAGE_GROQ = `
-  *[_type == "portfolioItem"] | order(_createdAt desc) [$start...$end] {
+  *[${PORTFOLIO_FILTER}] | order(_createdAt desc) [$start...$end] {
     _id,
     title,
     description,
@@ -26,8 +30,9 @@ interface PortfolioItem {
 }
 
 /**
- * GET /api/portfolio?page=1
- * Returns paginated portfolio items from Sanity (type: portfolioItem).
+ * GET /api/portfolio?page=1[&nsfw=1]
+ * Returns paginated portfolio items from Sanity (type: portfolioItem). Without `nsfw=1` only SFW
+ * items are returned; with it only NSFW items, and only to visitors who passed the age gate.
  * Requires NEXT_PUBLIC_SANITY_PROJECT_ID and NEXT_PUBLIC_SANITY_DATASET.
  */
 export async function GET(request: NextRequest) {
@@ -39,14 +44,18 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
+  const nsfw = searchParams.get('nsfw') === '1';
+  if (nsfw && request.cookies.get(AGE_GATE_COOKIE)?.value !== '1') {
+    return Response.json({ error: 'Please confirm you are 18 or older to view this gallery.' }, { status: 403 });
+  }
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
   const start = (page - 1) * PER_PAGE;
   const end = start + PER_PAGE;
 
   try {
     const [total, items] = await Promise.all([
-      sanityClient.fetch<number>(PORTFOLIO_GROQ),
-      sanityClient.fetch<PortfolioItem[]>(PORTFOLIO_PAGE_GROQ, { start, end }),
+      sanityClient.fetch<number>(PORTFOLIO_GROQ, { nsfw }),
+      sanityClient.fetch<PortfolioItem[]>(PORTFOLIO_PAGE_GROQ, { start, end, nsfw }),
     ]);
 
     const pages = Math.ceil((total || 0) / PER_PAGE) || 1;

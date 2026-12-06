@@ -110,13 +110,12 @@ describe('All links have valid hrefs', () => {
     expect(links.length).toBe(0);
   });
 
-  it('Portfolio page has no links in content', async () => {
+  it('Portfolio page links only to the NSFW gallery', async () => {
     const { container } = render(<Portfolio />);
     await waitFor(() => {
       expect(container.querySelector('.animate-pulse')).toBeNull();
     });
-    const links = getAllLinks(container);
-    expect(links.length).toBe(0);
+    expect(getLinkHrefs(container)).toEqual(['/portfolio/nsfw']);
   });
 
   it('Not-found page has home link', () => {

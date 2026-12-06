@@ -32,6 +32,10 @@ Medusa was removed. The shop is built directly on Stripe:
 - Tax is Stripe Tax (Canadian GST/HST registration on the account); prices are tax-exclusive. Shipping rate amounts are pre-tax.
 - There are no customer accounts. Orders live in the Stripe Dashboard; receipts are Stripe customer emails.
 
+## NSFW portfolio
+
+`/portfolio/nsfw` shows portfolio items with `portfolioItem.nsfw` ticked in Sanity, behind an 18+ click-through that sets the `dv-age-ok` cookie (`app/lib/age-gate*.ts`, `components/AgeGate.tsx`). The main portfolio and `/api/portfolio` exclude them; `/api/portfolio?nsfw=1` returns them only with that cookie. Check `isAgeConfirmed()` (or the cookie, in route handlers) wherever NSFW content is served, never only in a layout. There is no NSFW shop for now: Stripe's rules prohibit adult content, and the account is shared across brands, so check with Stripe before selling anything flagged here.
+
 ## Rules
 
 - **Never touch live Stripe data** from dev work. Use test-mode keys in `.env.local` and test-mode products. Live catalogue changes are made by Ryan or Kayt.

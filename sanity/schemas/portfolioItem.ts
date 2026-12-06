@@ -26,6 +26,13 @@ export const portfolioItem = {
       description: 'Description for the image (used as caption).',
     },
     {
+      name: 'nsfw',
+      title: 'NSFW',
+      type: 'boolean',
+      initialValue: false,
+      description: 'Adult content: shown only in the age-gated NSFW gallery (/portfolio/nsfw), never in the main portfolio.',
+    },
+    {
       name: 'url',
       title: 'Project URL',
       type: 'url',
@@ -33,10 +40,11 @@ export const portfolioItem = {
     },
   ],
   preview: {
-    select: { title: 'title', media: 'image' },
-    prepare({ title, media }: { title?: string | null; media?: unknown }) {
+    select: { title: 'title', media: 'image', nsfw: 'nsfw' },
+    prepare({ title, media, nsfw }: { title?: string | null; media?: unknown; nsfw?: boolean | null }) {
       return {
         title: title || 'Untitled',
+        subtitle: nsfw ? 'NSFW' : undefined,
         media: media as ReactNode,
       };
     },
