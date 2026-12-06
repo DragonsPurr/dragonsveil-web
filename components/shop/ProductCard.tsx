@@ -1,4 +1,4 @@
-import { formatMoney } from '@/app/lib/shop-pricing';
+import { formatProductPrice } from '@/app/lib/shop-pricing';
 import type { ShopProduct } from '@/app/lib/shop-types';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -8,7 +8,7 @@ type ProductCardProps = {
 };
 
 export function ProductCard({ product }: ProductCardProps) {
-  const price = formatMoney(product.unitAmount, product.currency);
+  const price = formatProductPrice(product);
   const image = product.images[0];
   const href = `/shop/${product.handle}`;
 

@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       billing_address_collection: 'auto',
       phone_number_collection: { enabled: false },
       metadata: { brand, ship_to_country: country },
-      payment_intent_data: { metadata: { brand } },
+      payment_intent_data: { description: plan.description, metadata: { brand } },
       return_url: `${origin}/shop/checkout/complete?session_id={CHECKOUT_SESSION_ID}`,
     });
 

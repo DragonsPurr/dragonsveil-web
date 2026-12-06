@@ -1,5 +1,10 @@
 import type Stripe from 'stripe';
-import { MAX_CART_LINES, MAX_LINE_QUANTITY, type ShopProduct } from '@/app/lib/shop-types';
+import {
+  MAX_CART_LINES,
+  MAX_LINE_QUANTITY,
+  type ShopPriceOption,
+  type ShopProduct,
+} from '@/app/lib/shop-types';
 
 export type CheckoutRequestItem = { priceId: string; quantity: number };
 
@@ -37,15 +42,27 @@ export type CheckoutPlan =
   | {
       ok: true;
       lineItems: Stripe.Checkout.SessionCreateParams.LineItem[];
-      /** The products in the cart, in cart order (shipping rates are chosen from these). */
+      /** The products in the cart, once each, in cart order (shipping rates are chosen from these). */
       products: ShopProduct[];
       currency: string;
+      /**
+       * e.g. "Canvas (24×36) × 1; Mask × 2". Stripe Checkout shows only product names, so the
+       * chosen sizes go on the payment's description, where the Dashboard shows them.
+       */
+      description: string;
     }
   | { ok: false; error: string };
 
+function itemName(product: ShopProduct, label: string | null): string {
+  return label ? `${product.name} (${label})` : product.name;
+}
+
 /** Validate cart items against the live catalogue (never trust client prices). */
 export function planCheckout(items: CheckoutRequestItem[], catalogue: ShopProduct[]): CheckoutPlan {
-  const byPrice = new Map(catalogue.map((p) => [p.priceId, p]));
+  const byPrice = new Map<string, { product: ShopProduct; option: ShopPriceOption }>();
+  for (const product of catalogue) {
+    for (const option of product.prices) byPrice.set(option.priceId, { product, option });
+  }
   const merged = new Map<string, number>();
 
   for (const item of items) {
@@ -57,22 +74,25 @@ export function planCheckout(items: CheckoutRequestItem[], catalogue: ShopProduc
 
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
   const products: ShopProduct[] = [];
+  const summary: string[] = [];
+  const perProduct = new Map<string, number>();
   const currencies = new Set<string>();
 
   for (const [priceId, quantity] of merged) {
-    const product = byPrice.get(priceId)!;
-    const max = product.oneOfAKind ? 1 : MAX_LINE_QUANTITY;
-    if (quantity > max) {
-      return {
-        ok: false,
-        error: product.oneOfAKind
-          ? `${product.name} is one of a kind — only one is available.`
-          : `You can order up to ${MAX_LINE_QUANTITY} of ${product.name}.`,
-      };
+    const { product, option } = byPrice.get(priceId)!;
+    if (quantity > MAX_LINE_QUANTITY) {
+      return { ok: false, error: `You can order up to ${MAX_LINE_QUANTITY} of ${itemName(product, option.label)}.` };
     }
-    currencies.add(product.currency);
+    // One-of-a-kind caps the product as a whole, whichever option was chosen.
+    const productTotal = (perProduct.get(product.id) ?? 0) + quantity;
+    if (product.oneOfAKind && productTotal > 1) {
+      return { ok: false, error: `${product.name} is one of a kind — only one is available.` };
+    }
+    perProduct.set(product.id, productTotal);
+    currencies.add(option.currency);
     lineItems.push({ price: priceId, quantity });
-    products.push(product);
+    summary.push(`${itemName(product, option.label)} × ${quantity}`);
+    if (!products.includes(product)) products.push(product);
   }
 
   if (currencies.size !== 1) {
@@ -84,5 +104,13 @@ export function planCheckout(items: CheckoutRequestItem[], catalogue: ShopProduc
     lineItems,
     products,
     currency: [...currencies][0],
+    description: truncate(summary.join('; '), MAX_DESCRIPTION_LENGTH),
   };
+}
+
+/** Well under Stripe's limit for a PaymentIntent description. */
+const MAX_DESCRIPTION_LENGTH = 500;
+
+function truncate(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }

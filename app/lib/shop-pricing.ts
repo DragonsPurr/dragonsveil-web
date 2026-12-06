@@ -19,3 +19,16 @@ export function formatMoney(
     currency: currency.toUpperCase(),
   }).format(major);
 }
+
+/** "$90.00" for one price, "From $90.00" when the product's options cost different amounts. */
+export function formatProductPrice(product: {
+  unitAmount: number;
+  currency: string;
+  prices?: Array<{ unitAmount: number }>;
+}): string | null {
+  const amounts = product.prices?.length ? product.prices.map((p) => p.unitAmount) : [product.unitAmount];
+  const lowest = Math.min(...amounts);
+  const formatted = formatMoney(lowest, product.currency);
+  if (!formatted) return null;
+  return amounts.some((a) => a !== lowest) ? `From ${formatted}` : formatted;
+}

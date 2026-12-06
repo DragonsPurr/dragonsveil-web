@@ -16,7 +16,7 @@ Run typecheck, lint and tests before every commit. Don't commit `.next/`, `next-
 
 Medusa was removed. The shop is built directly on Stripe:
 
-- **Catalogue** = active Stripe products whose `metadata.brand` equals `SHOP_BRAND` (default `dragonsveil`) and whose `default_price` is an active one-time price. The Stripe account is **shared across Dragon's Purr brands**, so always filter by brand. Never list or modify other brands' products.
+- **Catalogue** = active Stripe products whose `metadata.brand` equals `SHOP_BRAND` (default `dragonsveil`) and that have at least one active one-time price. Each such price is a purchasable option (e.g. a size), labelled by the price's `nickname` or `size` metadata; the size dropdown is in `components/shop/ProductPurchase.tsx`, and the sizes go on the PaymentIntent description because Checkout only shows product names. The Stripe account is **shared across Dragon's Purr brands**, so always filter by brand. Never list or modify other brands' products.
 - Product metadata: `handle` (URL slug), `category` (Browse menu slug), `one_of_a_kind` (`"true"` caps qty at 1 and archives after sale), `shipping_rates_<country>` (comma-separated `shr_` IDs for that destination, e.g. `shipping_rates_us`; the older `shipping_rates` means Canada; the first cart item that has them wins, otherwise `STRIPE_SHIPPING_RATES_<country>`, with Canada falling back to `STRIPE_DEFAULT_SHIPPING_RATES`).
 - Key files:
   - `app/lib/stripe.ts`: server-only Stripe client and brand

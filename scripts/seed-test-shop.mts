@@ -23,6 +23,9 @@ type ProductSpec = {
   brand: string;
   metadata: Record<string, string>;
   colours: Array<[number, number, number]>;
+  /** Sizes sold as extra prices. `defaultSize` names the default price. */
+  defaultSize?: string;
+  sizes?: Array<{ key: string; nickname: string; amount: number }>;
 };
 
 const SMALL_RATES: RateSpec[] = [
@@ -72,9 +75,14 @@ function products(largeRateIds: string[], usLargeRateIds: string[]): ProductSpec
     },
     {
       key: 'canvas',
-      name: 'Test Canvas Commission 18×24',
-      description: 'Test fixture. Oversized canvas with its own shipping rates.',
+      name: 'Test Canvas Commission',
+      description: 'Test fixture. Oversized canvas in three sizes, with its own shipping rates.',
       amount: 13000,
+      defaultSize: '18×24',
+      sizes: [
+        { key: 'canvas-12x16', nickname: '12×16', amount: 9000 },
+        { key: 'canvas-24x36', nickname: '24×36', amount: 19000 },
+      ],
       brand: 'dragonsveil',
       metadata: {
         handle: 'test-canvas-commission',
@@ -211,6 +219,34 @@ async function upsertProduct(stripe: Stripe, spec: ProductSpec): Promise<Stripe.
   });
 }
 
+/** Makes the product's extra size prices exist (found by metadata) and names the default price. */
+async function upsertSizes(stripe: Stripe, product: Stripe.Product, spec: ProductSpec) {
+  if (!spec.sizes?.length) return;
+  const defaultId = typeof product.default_price === 'string' ? product.default_price : product.default_price?.id;
+  if (defaultId && spec.defaultSize) await stripe.prices.update(defaultId, { nickname: spec.defaultSize });
+
+  const existing = new Map<string, Stripe.Price>();
+  for await (const price of stripe.prices.list({ product: product.id, limit: 100 })) {
+    if (price.metadata?.fixture === FIXTURE && price.metadata.fixture_key) existing.set(price.metadata.fixture_key, price);
+  }
+  for (const size of spec.sizes) {
+    const found = existing.get(size.key);
+    if (found && found.unit_amount === size.amount) {
+      await stripe.prices.update(found.id, { active: true, nickname: size.nickname });
+      continue;
+    }
+    if (found) await stripe.prices.update(found.id, { active: false });
+    await stripe.prices.create({
+      product: product.id,
+      currency: 'cad',
+      unit_amount: size.amount,
+      tax_behavior: 'exclusive',
+      nickname: size.nickname,
+      metadata: { fixture: FIXTURE, fixture_key: size.key },
+    });
+  }
+}
+
 async function reportTax(stripe: Stripe) {
   try {
     const settings = await stripe.tax.settings.retrieve();
@@ -257,6 +293,7 @@ async function main() {
   console.log('Products:');
   for (const spec of products(largeRateIds, usLargeRateIds)) {
     const product = await upsertProduct(stripe, spec);
+    await upsertSizes(stripe, product, spec);
     console.log(`  ${product.id}  ${spec.brand.padEnd(12)} ${spec.name}`);
   }
 

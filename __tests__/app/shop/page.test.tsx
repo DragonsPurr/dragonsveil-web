@@ -38,6 +38,7 @@ describe('Shop page', () => {
           priceId: 'price_1',
           unitAmount: 4500,
           currency: 'cad',
+          prices: [{ priceId: 'price_1', label: null, unitAmount: 4500, currency: 'cad' }],
           oneOfAKind: false,
           shippingRatesByCountry: {},
         },
