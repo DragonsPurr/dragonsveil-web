@@ -143,6 +143,7 @@ export function Navigation({ embedded = false, socialLinks = [] }: NavigationPro
               className="w-24 sm:w-32 md:w-40 h-auto"
               width={400}
               height={400}
+              sizes="(max-width: 640px) 96px, (max-width: 768px) 128px, 160px"
               priority
             />
           </Link>

@@ -11,7 +11,7 @@ export default function Home() {
             alt="Dragon's Veil Creations logo"
             fill
             className="object-contain"
-            sizes="(max-width: 768px) 50dvh, 35dvh"
+            sizes="(max-width: 768px) 28vh, 19rem"
             priority
           />
         </div>
