@@ -1,6 +1,7 @@
 import { Analytics } from "@vercel/analytics/next"
-import { headers } from 'next/headers';
+import { getImageProps } from 'next/image';
 import Script from 'next/script';
+import { preload } from 'react-dom';
 import { LayoutSwitcher } from './LayoutSwitcher';
 import { listShopCategories } from './lib/shop';
 import { logoTypes, siteInfo } from './lib/constants';
@@ -60,14 +61,34 @@ export const metadata: Metadata = {
   },
 };
 
-function isShopPath(pathname: string): boolean {
-  return pathname === '/shop' || pathname.startsWith('/shop/');
+// Pages are cached and re-rendered at most once a minute (Sanity and the Stripe catalogue are
+// cached for 60 s too). The Stripe webhook expires catalogue pages sooner when products change.
+export const revalidate = 60;
+
+/**
+ * The page background, served through the image optimizer (WebP, ~50 KB instead of a 730 KB PNG)
+ * and preloaded, because it is the largest paint on most pages.
+ */
+function backgroundImageUrl(): string {
+  const { props } = getImageProps({
+    src: logoTypes.publication_banner,
+    alt: '',
+    width: 1500,
+    height: 844,
+  });
+  // srcSet is "<1x url> 1x, <2x url> 2x"; the source is only 1500 px wide, so 1x is enough.
+  return props.srcSet?.split(' ')[0] ?? props.src;
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const pathname = (await headers()).get('x-pathname') ?? '';
-  const shopCategories = isShopPath(pathname) ? await listShopCategories() : [];
-  const socialLinks = await getSiteSettingsSocialLinks();
+  // Loaded for every page so the layout never reads request headers (which would make every
+  // page dynamic and uncacheable). The catalogue is cached, so this is cheap.
+  const [shopCategories, socialLinks] = await Promise.all([
+    listShopCategories(),
+    getSiteSettingsSocialLinks(),
+  ]);
+  const backgroundImage = backgroundImageUrl();
+  preload(backgroundImage, { as: 'image', fetchPriority: 'high' });
 
   return (
     <html
@@ -75,7 +96,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       className={`bg-black ${cinzelDecorative.variable} ${cinzel.variable} ${cormorant.variable}`}
       style={
         {
-          '--dp-main-content-bg-image': `url("${logoTypes.publication_banner}")`,
+          '--dp-main-content-bg-image': `url("${backgroundImage}")`,
         } as CSSProperties
       }
     >

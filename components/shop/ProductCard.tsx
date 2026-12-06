@@ -25,6 +25,7 @@ export function ProductCard({ product }: ProductCardProps) {
             className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
             width={500}
             height={500}
+            sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 320px"
           />
         ) : (
           <div

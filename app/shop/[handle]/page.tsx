@@ -82,6 +82,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 className="w-full h-full object-cover"
                 width={800}
                 height={800}
+                sizes="(max-width: 560px) 100vw, 512px"
                 priority
               />
             ) : (
@@ -94,7 +95,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <ul className="grid grid-cols-4 gap-2">
               {moreImages.map((src) => (
                 <li key={src} className="rounded-sm overflow-hidden bg-gray-800/60 aspect-square">
-                  <Image src={src} alt="" width={200} height={200} className="w-full h-full object-cover" />
+                  <Image src={src} alt="" width={200} height={200} sizes="128px" className="w-full h-full object-cover" />
                 </li>
               ))}
             </ul>
