@@ -74,4 +74,80 @@ describe('Portfolio page', () => {
     expect(projectLink).toHaveAttribute('href', 'https://example.com/project');
     expect(projectLink).toHaveAttribute('target', '_blank');
   });
+
+  describe('slideshow', () => {
+    const photo = (n: number) => ({
+      id: String(n),
+      title: `Photo ${n}`,
+      description: '',
+      url: null,
+      urlMedium: `https://example.com/${n}_m.jpg`,
+      urlLarge: null,
+      urlModal: `https://example.com/${n}_modal.jpg`,
+    });
+    const photos = [1, 2, 3, 4, 5, 6].map(photo);
+
+    beforeEach(() => {
+      global.fetch = jest.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ photos, page: 1, pages: 1, total: photos.length, perPage: 18 }),
+        })
+      ) as jest.Mock;
+    });
+
+    const openPhoto = async (title: string) => {
+      render(<Portfolio />);
+      await waitFor(() => expect(screen.getByAltText(title)).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: `View ${title}` }));
+      return screen.getByRole('dialog');
+    };
+    const slides = (dialog: HTMLElement) =>
+      Array.from(dialog.querySelectorAll<HTMLImageElement>('img[data-slide]'));
+    const current = (dialog: HTMLElement) =>
+      dialog.querySelector<HTMLImageElement>('img[data-slide="current"]');
+
+    it('preloads up to two photos either side of the current one, eagerly', async () => {
+      const dialog = await openPhoto('Photo 3');
+      expect(slides(dialog).map((img) => img.alt)).toEqual([
+        'Photo 1', 'Photo 2', 'Photo 3', 'Photo 4', 'Photo 5',
+      ]);
+      for (const img of slides(dialog)) expect(img).toHaveAttribute('loading', 'eager');
+      expect(current(dialog)).toHaveAttribute('alt', 'Photo 3');
+      expect(current(dialog)).toHaveAttribute('fetchpriority', 'high');
+      const adjacent = slides(dialog).filter((img) => img !== current(dialog));
+      for (const img of adjacent) {
+        expect(img).toHaveAttribute('aria-hidden', 'true');
+        expect(img).toHaveClass('hidden');
+      }
+    });
+
+    it('lets the browser pick a variant by rendered width instead of a fixed 1x/2x pair', async () => {
+      // Without `sizes`, width={1200} gives a "1x, 2x" srcset whose 2x entry is the
+      // 3840px variant. With `sizes`, the srcset uses width descriptors.
+      const dialog = await openPhoto('Photo 1');
+      const img = current(dialog)!;
+      expect(img).toHaveAttribute('sizes', expect.stringContaining('896px'));
+      expect(img.getAttribute('srcset')).toMatch(/ 1920w/);
+      expect(img.getAttribute('srcset')).not.toMatch(/ 2x/);
+    });
+
+    it('flipping shows the already-loaded neighbour element instead of swapping src', async () => {
+      const dialog = await openPhoto('Photo 3');
+      const preloadedNext = slides(dialog).find((img) => img.alt === 'Photo 4')!;
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Next image' }));
+      expect(current(dialog)).toBe(preloadedNext);
+      expect(within(dialog).getByRole('heading', { name: 'Photo 4' })).toBeInTheDocument();
+
+      const preloadedPrev = slides(dialog).find((img) => img.alt === 'Photo 3')!;
+      fireEvent.keyDown(document, { key: 'ArrowLeft' });
+      expect(current(dialog)).toBe(preloadedPrev);
+    });
+
+    it('preloads only what exists at the ends of the page', async () => {
+      const dialog = await openPhoto('Photo 6');
+      expect(slides(dialog).map((img) => img.alt)).toEqual(['Photo 4', 'Photo 5', 'Photo 6']);
+      expect(within(dialog).queryByRole('button', { name: 'Next image' })).not.toBeInTheDocument();
+    });
+  });
 });
