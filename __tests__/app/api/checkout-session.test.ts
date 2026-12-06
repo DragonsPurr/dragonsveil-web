@@ -6,6 +6,7 @@ jest.mock('next/cache', () => ({
 }));
 
 const productsList = jest.fn();
+const pricesList = jest.fn();
 const sessionsCreate = jest.fn();
 let configured = true;
 jest.mock('@/app/lib/stripe', () => ({
@@ -13,6 +14,7 @@ jest.mock('@/app/lib/stripe', () => ({
   getShopBrand: () => 'dragonsveil',
   getStripe: () => ({
     products: { list: productsList },
+    prices: { list: pricesList },
     checkout: { sessions: { create: sessionsCreate } },
   }),
 }));
@@ -27,24 +29,39 @@ type ProductSpec = {
   amount?: number;
   currency?: string;
   metadata?: Record<string, string>;
+  /** More prices of the same product, e.g. other sizes. */
+  sizes?: Array<{ priceId: string; amount: number; nickname: string }>;
 };
 
-function stripeProduct({ id, priceId, brand = 'dragonsveil', amount = 4500, currency = 'cad', metadata = {} }: ProductSpec) {
-  return {
-    id,
+// Mirrors the Stripe API: products list their default price by ID, and prices are listed
+// separately for the whole (shared) account.
+function stripeProduct({ id, priceId, brand = 'dragonsveil', metadata = {} }: ProductSpec) {
+  return { id, active: true, name: id, description: null, images: [], metadata: { brand, ...metadata }, default_price: priceId };
+}
+
+function stripePrices({ id, priceId, amount = 4500, currency = 'cad', sizes = [] }: ProductSpec) {
+  const price = (pid: string, unit_amount: number, nickname: string | null) => ({
+    id: pid,
     active: true,
-    name: id,
-    description: null,
-    images: [],
-    metadata: { brand, ...metadata },
-    default_price: { id: priceId, active: true, type: 'one_time', unit_amount: amount, currency },
-  };
+    type: 'one_time',
+    unit_amount,
+    currency,
+    nickname,
+    metadata: {},
+    product: id,
+  });
+  return [price(priceId, amount, null), ...sizes.map((s) => price(s.priceId, s.amount, s.nickname))];
 }
 
 function setCatalogue(products: ProductSpec[]) {
   productsList.mockImplementation(() =>
     (async function* () {
       for (const p of products) yield stripeProduct(p);
+    })()
+  );
+  pricesList.mockImplementation(() =>
+    (async function* () {
+      for (const p of products) yield* stripePrices(p);
     })()
   );
 }
@@ -74,6 +91,12 @@ beforeEach(() => {
     { id: 'prod_canvas', priceId: 'price_canvas', amount: 13000, metadata: { shipping_rates: 'shr_large_1,shr_large_2', shipping_rates_us: 'shr_us_large' } },
     { id: 'prod_usd', priceId: 'price_usd', currency: 'usd' },
     { id: 'prod_donut', priceId: 'price_donut', brand: 'hipsterdonut' },
+    {
+      id: 'prod_print',
+      priceId: 'price_print_small',
+      amount: 9000,
+      sizes: [{ priceId: 'price_print_large', amount: 19000, nickname: '24×36' }],
+    },
   ]);
   sessionsCreate.mockResolvedValue({ client_secret: 'cs_secret_dummy' });
 });
@@ -139,6 +162,17 @@ describe('POST /api/shop/checkout-session', () => {
       { shipping_rate: 'shr_small_1' },
       { shipping_rate: 'shr_small_2' },
     ]);
+  });
+
+  it('sells a non-default size of a product', async () => {
+    const res = await post({ items: [{ priceId: 'price_print_large', quantity: 1 }] });
+    expect(res.status).toBe(200);
+    const params = sessionsCreate.mock.calls[0][0];
+    expect(params.line_items).toEqual([{ price: 'price_print_large', quantity: 1 }]);
+    expect(params.payment_intent_data).toEqual({
+      description: 'prod_print (24×36) × 1',
+      metadata: { brand: 'dragonsveil' },
+    });
   });
 
   it("uses a product's own shipping rates instead of the defaults", async () => {

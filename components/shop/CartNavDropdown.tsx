@@ -34,6 +34,9 @@ function CartPreviewLine({
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-cinzel text-sm text-white leading-tight truncate">{line.name}</p>
+        {line.optionLabel ? (
+          <p className="font-cormorant_garamond text-sm text-gray-400 leading-tight truncate">{line.optionLabel}</p>
+        ) : null}
         {lineTotal ? (
           <p className="font-cormorant_garamond text-sm text-gray-300">{lineTotal}</p>
         ) : null}

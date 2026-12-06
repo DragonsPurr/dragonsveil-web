@@ -4,6 +4,7 @@ import {
   MAX_CART_LINES,
   MAX_LINE_QUANTITY,
   type CartLine,
+  type ShopPriceOption,
   type ShopProduct,
 } from '@/app/lib/shop-types';
 import {
@@ -25,7 +26,12 @@ type CartContextValue = {
   itemCount: number;
   subtotal: number;
   currency: string | null;
-  addProduct: (product: ShopProduct, quantity?: number) => { ok: true } | { ok: false; error: string };
+  /** Adds one option (e.g. a size) of a product; defaults to the product's default option. */
+  addProduct: (
+    product: ShopProduct,
+    option?: ShopPriceOption,
+    quantity?: number
+  ) => { ok: true } | { ok: false; error: string };
   setQuantity: (priceId: string, quantity: number) => void;
   clear: () => void;
 };
@@ -89,10 +95,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addProduct = useCallback<CartContextValue['addProduct']>(
-    (product, quantity = 1) => {
+    (product, option = product.prices.find((p) => p.priceId === product.priceId), quantity = 1) => {
+      const chosen: ShopPriceOption = option ?? {
+        priceId: product.priceId,
+        label: null,
+        unitAmount: product.unitAmount,
+        currency: product.currency,
+      };
       const maxQuantity = product.oneOfAKind ? 1 : MAX_LINE_QUANTITY;
-      const existing = lines.find((l) => l.priceId === product.priceId);
+      const existing = lines.find((l) => l.priceId === chosen.priceId);
 
+      if (product.oneOfAKind && lines.some((l) => l.productId === product.id)) {
+        return { ok: false, error: 'This piece is one of a kind and is already in your cart.' };
+      }
       if (existing && existing.quantity >= maxQuantity) {
         return {
           ok: false,
@@ -104,15 +119,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (!existing && lines.length >= MAX_CART_LINES) {
         return { ok: false, error: 'Your cart is full.' };
       }
-      if (lines.length > 0 && lines[0].currency !== product.currency) {
+      if (lines.length > 0 && lines[0].currency !== chosen.currency) {
         return { ok: false, error: 'This item is priced in a different currency than your cart.' };
       }
 
       update((prev) => {
-        const found = prev.find((l) => l.priceId === product.priceId);
+        const found = prev.find((l) => l.priceId === chosen.priceId);
         if (found) {
           return prev.map((l) =>
-            l.priceId === product.priceId
+            l.priceId === chosen.priceId
               ? { ...l, quantity: Math.min(l.quantity + quantity, maxQuantity) }
               : l
           );
@@ -120,13 +135,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return [
           ...prev,
           {
-            priceId: product.priceId,
+            priceId: chosen.priceId,
             productId: product.id,
             handle: product.handle,
             name: product.name,
+            optionLabel: chosen.label,
             image: product.images[0] ?? null,
-            unitAmount: product.unitAmount,
-            currency: product.currency,
+            unitAmount: chosen.unitAmount,
+            currency: chosen.currency,
             quantity: Math.min(quantity, maxQuantity),
             maxQuantity,
           },

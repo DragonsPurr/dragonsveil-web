@@ -36,7 +36,7 @@ export function CartView() {
           >
             <div className="w-[120px] aspect-square rounded-lg overflow-hidden bg-gray-800/60">
               {line.image ? (
-                <Image src={line.image} alt={line.name} width={120} height={120} className="object-cover w-full h-full" />
+                <Image src={line.image} alt={line.optionLabel ? `${line.name} (${line.optionLabel})` : line.name} width={120} height={120} className="object-cover w-full h-full" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-gray-500 text-sm">No image</div>
               )}
@@ -47,6 +47,9 @@ export function CartView() {
                   {line.name}
                 </Link>
               </h2>
+              {line.optionLabel ? (
+                <p className="font-cormorant_garamond text-gray-400">{line.optionLabel}</p>
+              ) : null}
               <p className="font-cormorant_garamond text-gray-300 mt-1">
                 {formatMoney(line.unitAmount * line.quantity, line.currency)}
               </p>

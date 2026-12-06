@@ -3,11 +3,12 @@ import { unstable_cache } from 'next/cache';
 import { cache } from 'react';
 import type Stripe from 'stripe';
 import { getShopBrand, getStripe, isStripeConfigured } from '@/app/lib/stripe';
-import type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
+import { formatMoney } from '@/app/lib/shop-pricing';
+import type { ShopCategoryNavItem, ShopPriceOption, ShopProduct } from '@/app/lib/shop-types';
 import { productShippingRates } from '@/app/lib/shipping';
 
 export { formatMoney } from '@/app/lib/shop-pricing';
-export type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
+export type { ShopCategoryNavItem, ShopPriceOption, ShopProduct } from '@/app/lib/shop-types';
 
 /**
  * Catalogue lives in Stripe. Product metadata used by this site:
@@ -15,6 +16,11 @@ export type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
  *   handle           optional — URL slug; defaults to a slug of the product name
  *   category         optional — category slug, e.g. "masks" (shown title-cased in the nav)
  *   one_of_a_kind    optional — "true" caps quantity at 1 and archives the product once sold
+ * Every active one-time price of a product is offered (e.g. one price per size). The dropdown
+ * label comes from the price's description (`nickname`, "Price description" in the Dashboard),
+ * else the price's `size` metadata, else the amount. Prices in another currency than the
+ * default price are ignored.
+ *
  *   shipping_rates_<country>  optional — comma-separated shr_ IDs for this item shipped to that
  *                    country, e.g. shipping_rates_us. The older `shipping_rates` key means Canada.
  */
@@ -54,13 +60,50 @@ function titleCase(slug: string): string {
     .join(' ');
 }
 
-export function toShopProduct(product: Stripe.Product, brand: string): ShopProduct | null {
+function isSellablePrice(price: Stripe.Price | null | undefined): price is Stripe.Price & { unit_amount: number } {
+  return Boolean(price && price.active && price.type === 'one_time' && price.unit_amount != null);
+}
+
+function priceLabel(price: Stripe.Price): string | null {
+  return price.nickname?.trim() || price.metadata?.size?.trim() || null;
+}
+
+/**
+ * Maps a Stripe product to the shop's shape, or null when it is not for sale on this brand.
+ * `prices` are the product's active prices; without them only the expanded default price is used.
+ */
+export function toShopProduct(
+  product: Stripe.Product,
+  brand: string,
+  prices?: Stripe.Price[]
+): ShopProduct | null {
   if (!product.active) return null;
   if ((product.metadata?.brand ?? '') !== brand) return null;
 
-  const price = product.default_price;
-  if (!price || typeof price === 'string') return null;
-  if (!price.active || price.type !== 'one_time' || price.unit_amount == null) return null;
+  const defaultPrice = product.default_price;
+  const defaultId = typeof defaultPrice === 'string' ? defaultPrice : defaultPrice?.id;
+  const expandedDefault = defaultPrice && typeof defaultPrice !== 'string' ? defaultPrice : null;
+
+  const candidates = [...(prices ?? []), ...(expandedDefault ? [expandedDefault] : [])];
+  const byId = new Map<string, Stripe.Price & { unit_amount: number }>();
+  for (const price of candidates) {
+    if (isSellablePrice(price) && !byId.has(price.id)) byId.set(price.id, price);
+  }
+  const sellable = [...byId.values()];
+  if (sellable.length === 0) return null;
+
+  const preferred = (defaultId ? byId.get(defaultId) : undefined) ?? sellable.reduce((a, b) => (b.unit_amount < a.unit_amount ? b : a));
+  const currency = preferred.currency;
+  const inCurrency = sellable
+    .filter((p) => p.currency === currency)
+    .sort((a, b) => a.unit_amount - b.unit_amount || (priceLabel(a) ?? '').localeCompare(priceLabel(b) ?? ''));
+
+  const options: ShopPriceOption[] = inCurrency.map((price) => ({
+    priceId: price.id,
+    label: inCurrency.length > 1 ? (priceLabel(price) ?? formatMoney(price.unit_amount, currency)) : priceLabel(price),
+    unitAmount: price.unit_amount,
+    currency,
+  }));
 
   const handle = product.metadata?.handle?.trim() || slugify(product.name) || product.id;
 
@@ -71,9 +114,10 @@ export function toShopProduct(product: Stripe.Product, brand: string): ShopProdu
     description: product.description ?? null,
     images: product.images ?? [],
     category: product.metadata?.category?.trim() || null,
-    priceId: price.id,
-    unitAmount: price.unit_amount,
-    currency: price.currency,
+    priceId: preferred.id,
+    unitAmount: preferred.unit_amount,
+    currency,
+    prices: options,
     oneOfAKind: product.metadata?.one_of_a_kind === 'true',
     shippingRatesByCountry: productShippingRates(product.metadata),
   };
@@ -92,13 +136,25 @@ const LOAD_FAILED: ShopError = {
 
 /** Reads every sellable product for this brand straight from Stripe. Throws on API errors. */
 async function fetchCatalogueFromStripe(brand: string): Promise<ShopProduct[]> {
+  const stripe = getStripe();
+  const brandProducts: Stripe.Product[] = [];
+  for await (const product of stripe.products.list({ active: true, limit: 100 })) {
+    if (product.metadata?.brand === brand) brandProducts.push(product);
+  }
+  if (brandProducts.length === 0) return [];
+
+  // The account is shared, so this lists other brands' prices too; only ours are kept.
+  const wanted = new Set(brandProducts.map((p) => p.id));
+  const pricesByProduct = new Map<string, Stripe.Price[]>();
+  for await (const price of stripe.prices.list({ active: true, type: 'one_time', limit: 100 })) {
+    const productId = typeof price.product === 'string' ? price.product : price.product.id;
+    if (!wanted.has(productId)) continue;
+    pricesByProduct.set(productId, [...(pricesByProduct.get(productId) ?? []), price]);
+  }
+
   const products: ShopProduct[] = [];
-  for await (const product of getStripe().products.list({
-    active: true,
-    limit: 100,
-    expand: ['data.default_price'],
-  })) {
-    const mapped = toShopProduct(product, brand);
+  for (const product of brandProducts) {
+    const mapped = toShopProduct(product, brand, pricesByProduct.get(product.id) ?? []);
     if (mapped) products.push(mapped);
   }
   products.sort((a, b) => a.name.localeCompare(b.name));
@@ -106,7 +162,7 @@ async function fetchCatalogueFromStripe(brand: string): Promise<ShopProduct[]> {
 }
 
 // Errors throw out of the cached function, so failures are never cached.
-const fetchCachedCatalogue = unstable_cache(fetchCatalogueFromStripe, ['shop-catalogue-v1'], {
+const fetchCachedCatalogue = unstable_cache(fetchCatalogueFromStripe, ['shop-catalogue-v2'], {
   tags: [CATALOGUE_CACHE_TAG],
   revalidate: CATALOGUE_TTL_SECONDS,
 });

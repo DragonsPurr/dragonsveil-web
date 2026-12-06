@@ -8,7 +8,7 @@ To run the site locally, clone the repo and run `npm install` to install the dep
 
 ## Shop
 
-The shop at `/shop` is Stripe-native: the catalogue is the set of **active Stripe products** whose metadata has `brand=dragonsveil` and a one-time default price. Checkout is Stripe Embedded Checkout (`/api/shop/checkout-session`), with Stripe Tax and Stripe shipping rates. Orders live in the Stripe Dashboard.
+The shop at `/shop` is Stripe-native: the catalogue is the set of **active Stripe products** whose metadata has `brand=dragonsveil` and at least one active one-time price. Checkout is Stripe Embedded Checkout (`/api/shop/checkout-session`), with Stripe Tax and Stripe shipping rates. Orders live in the Stripe Dashboard.
 
 Product metadata:
 
@@ -19,6 +19,15 @@ Product metadata:
 | `category` | Category slug for the Browse menu, e.g. `masks`. |
 | `one_of_a_kind` | `true` caps quantity at 1; the webhook archives the product once it sells. |
 | `shipping_rates_<country>` | Comma-separated `shr_` IDs for this item shipped to that country, e.g. `shipping_rates_us` for an oversized canvas. The older `shipping_rates` key means Canada. Otherwise the site-wide rates for the country are used. |
+
+### Sizes (several prices per product)
+
+Every active one-time price on a product is offered. With more than one, the product page shows a **Size** dropdown (cheapest first, starting on the product's default price), and product cards show "From" the lowest price.
+
+- Label each price with its **Price description** in the Stripe Dashboard (`nickname` in the API), e.g. `18×24`. A `size` key in the price's metadata also works. A price with neither is labelled by its amount.
+- Prices in a different currency than the default price are ignored. Archive a price to stop selling that size.
+- Stripe's checkout page and receipts show the product name, not the size. The chosen sizes are written to the payment's description, e.g. `Custom Canvas (24×36) × 1`, which the Dashboard shows on each payment.
+- One-of-a-kind products are capped at one in total, whichever size is chosen.
 
 ### Shipping countries
 

@@ -1,4 +1,4 @@
-import { formatMoney } from '@/app/lib/shop-pricing';
+import { formatProductPrice } from '@/app/lib/shop-pricing';
 import { retrieveShopProduct } from '@/app/lib/shop';
 import { ProductPurchase } from '@/components/shop/ProductPurchase';
 import type { Metadata } from 'next';
@@ -61,7 +61,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   const { product } = result;
-  const price = formatMoney(product.unitAmount, product.currency);
+  const price = formatProductPrice(product);
   const [mainImage, ...moreImages] = product.images;
 
   return (

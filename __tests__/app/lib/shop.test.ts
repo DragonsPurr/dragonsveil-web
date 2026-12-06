@@ -2,7 +2,7 @@
 jest.mock('server-only', () => ({}));
 
 import type Stripe from 'stripe';
-import { formatMoney } from '@/app/lib/shop-pricing';
+import { formatMoney, formatProductPrice } from '@/app/lib/shop-pricing';
 import { slugify, toShopProduct } from '@/app/lib/shop';
 
 function product(overrides: Partial<Stripe.Product> = {}): Stripe.Product {
@@ -42,6 +42,18 @@ describe('formatMoney', () => {
   });
 });
 
+describe('formatProductPrice', () => {
+  it('shows the lowest price with "From" when sizes cost different amounts', () => {
+    expect(formatProductPrice({ unitAmount: 9000, currency: 'cad' })).toBe('$90.00');
+    expect(
+      formatProductPrice({ unitAmount: 13000, currency: 'cad', prices: [{ unitAmount: 9000 }, { unitAmount: 13000 }] })
+    ).toBe('From $90.00');
+    expect(
+      formatProductPrice({ unitAmount: 9000, currency: 'cad', prices: [{ unitAmount: 9000 }, { unitAmount: 9000 }] })
+    ).toBe('$90.00');
+  });
+});
+
 describe('slugify', () => {
   it('makes URL-safe handles', () => {
     expect(slugify('Custom Canvas Commission – 18×24″')).toBe('custom-canvas-commission-18-24');
@@ -75,6 +87,7 @@ describe('toShopProduct', () => {
       priceId: 'price_1',
       unitAmount: 13000,
       currency: 'cad',
+      prices: [{ priceId: 'price_1', label: null, unitAmount: 13000, currency: 'cad' }],
       oneOfAKind: true,
       shippingRatesByCountry: { CA: ['shr_a', 'shr_b'], US: ['shr_us'] },
     });
@@ -96,5 +109,60 @@ describe('toShopProduct', () => {
         'dragonsveil'
       )
     ).toBeNull();
+  });
+
+  describe('with several prices', () => {
+    function price(id: string, amount: number, extra: Partial<Stripe.Price> = {}): Stripe.Price {
+      return {
+        id,
+        object: 'price',
+        active: true,
+        type: 'one_time',
+        unit_amount: amount,
+        currency: 'cad',
+        nickname: null,
+        metadata: {},
+        product: 'prod_1',
+        ...extra,
+      } as Stripe.Price;
+    }
+
+    it('offers every active one-time price, cheapest first, labelled by description or size metadata', () => {
+      const mapped = toShopProduct(product({ default_price: 'price_med' }), 'dragonsveil', [
+        price('price_large', 19000, { nickname: '24×36' }),
+        price('price_med', 13000, { nickname: ' 18×24 ' }),
+        price('price_small', 9000, { metadata: { size: '12×16' } }),
+      ]);
+      expect(mapped?.priceId).toBe('price_med');
+      expect(mapped?.unitAmount).toBe(13000);
+      expect(mapped?.prices).toEqual([
+        { priceId: 'price_small', label: '12×16', unitAmount: 9000, currency: 'cad' },
+        { priceId: 'price_med', label: '18×24', unitAmount: 13000, currency: 'cad' },
+        { priceId: 'price_large', label: '24×36', unitAmount: 19000, currency: 'cad' },
+      ]);
+    });
+
+    it('labels unnamed prices by amount and skips unsellable or other-currency prices', () => {
+      const mapped = toShopProduct(product({ default_price: 'price_a' }), 'dragonsveil', [
+        price('price_a', 5000),
+        price('price_b', 7000),
+        price('price_usd', 4000, { currency: 'usd' }),
+        price('price_sub', 1000, { type: 'recurring' }),
+        price('price_old', 2000, { active: false }),
+      ]);
+      expect(mapped?.prices).toEqual([
+        { priceId: 'price_a', label: '$50.00', unitAmount: 5000, currency: 'cad' },
+        { priceId: 'price_b', label: '$70.00', unitAmount: 7000, currency: 'cad' },
+      ]);
+    });
+
+    it('falls back to the cheapest price when the default price is not sellable', () => {
+      const mapped = toShopProduct(product({ default_price: 'price_gone' }), 'dragonsveil', [
+        price('price_b', 7000),
+        price('price_a', 5000),
+      ]);
+      expect(mapped?.priceId).toBe('price_a');
+      expect(toShopProduct(product({ default_price: 'price_gone' }), 'dragonsveil', [])).toBeNull();
+    });
   });
 });
