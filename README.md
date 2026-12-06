@@ -18,7 +18,13 @@ Product metadata:
 | `handle` | URL slug (`/shop/<handle>`). Defaults to a slug of the name. |
 | `category` | Category slug for the Browse menu, e.g. `masks`. |
 | `one_of_a_kind` | `true` caps quantity at 1; the webhook archives the product once it sells. |
-| `shipping_rates` | Comma-separated `shr_` IDs for this item (e.g. oversized canvases). Otherwise `STRIPE_DEFAULT_SHIPPING_RATES` is used. |
+| `shipping_rates_<country>` | Comma-separated `shr_` IDs for this item shipped to that country, e.g. `shipping_rates_us` for an oversized canvas. The older `shipping_rates` key means Canada. Otherwise the site-wide rates for the country are used. |
+
+### Shipping countries
+
+`SHOP_SHIP_TO_COUNTRIES` lists the countries the shop ships to (e.g. `CA,US`). Each one needs site-wide rates in `STRIPE_SHIPPING_RATES_<country>` (e.g. `STRIPE_SHIPPING_RATES_US`); Canada also falls back to `STRIPE_DEFAULT_SHIPPING_RATES`. A country without rates is refused at checkout rather than shipped free.
+
+Stripe's embedded checkout can't change the rates once the customer has typed an address, so when the shop ships to more than one country the checkout page asks for the country first. Each Checkout Session then only accepts addresses in that country and only offers its rates. With a single country the question is skipped.
 
 Product photos go in the product's images in Stripe (or any allowed image host in `next.config.ts`). The first image is also used for the product page's Open Graph preview. See `.env.example` for the environment variables.
 

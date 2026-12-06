@@ -3,15 +3,7 @@ import { MAX_CART_LINES, MAX_LINE_QUANTITY, type ShopProduct } from '@/app/lib/s
 
 export type CheckoutRequestItem = { priceId: string; quantity: number };
 
-/** Stripe Checkout allows at most 5 shipping options. */
-const MAX_SHIPPING_OPTIONS = 5;
-
-export function parseIdList(value: string | null | undefined): string[] {
-  return (value ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
+export { parseIdList } from '@/app/lib/shipping';
 
 export function parseCheckoutItems(body: unknown): CheckoutRequestItem[] | null {
   if (!body || typeof body !== 'object') return null;
@@ -29,25 +21,30 @@ export function parseCheckoutItems(body: unknown): CheckoutRequestItem[] | null 
   return parsed;
 }
 
+/**
+ * The destination country the customer chose. When the shop ships to a single country the
+ * field may be left out. Returns null for a missing or unsupported country.
+ */
+export function parseShipToCountry(body: unknown, allowed: string[]): string | null {
+  const value = body && typeof body === 'object' ? (body as { country?: unknown }).country : undefined;
+  if (value === undefined) return allowed.length === 1 ? allowed[0] : null;
+  if (typeof value !== 'string') return null;
+  const country = value.toUpperCase();
+  return allowed.includes(country) ? country : null;
+}
+
 export type CheckoutPlan =
   | {
       ok: true;
       lineItems: Stripe.Checkout.SessionCreateParams.LineItem[];
-      shippingRateIds: string[];
+      /** The products in the cart, in cart order (shipping rates are chosen from these). */
+      products: ShopProduct[];
       currency: string;
     }
   | { ok: false; error: string };
 
-/**
- * Validate cart items against the live catalogue (never trust client prices) and pick shipping rates.
- * Shipping: the first cart item with its own `shipping_rates` metadata wins (oversized pieces like
- * canvases need their own rates); otherwise the site-wide default rates are used.
- */
-export function planCheckout(
-  items: CheckoutRequestItem[],
-  catalogue: ShopProduct[],
-  defaultShippingRateIds: string[]
-): CheckoutPlan {
+/** Validate cart items against the live catalogue (never trust client prices). */
+export function planCheckout(items: CheckoutRequestItem[], catalogue: ShopProduct[]): CheckoutPlan {
   const byPrice = new Map(catalogue.map((p) => [p.priceId, p]));
   const merged = new Map<string, number>();
 
@@ -59,8 +56,8 @@ export function planCheckout(
   }
 
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+  const products: ShopProduct[] = [];
   const currencies = new Set<string>();
-  let shippingRateIds: string[] | null = null;
 
   for (const [priceId, quantity] of merged) {
     const product = byPrice.get(priceId)!;
@@ -75,10 +72,7 @@ export function planCheckout(
     }
     currencies.add(product.currency);
     lineItems.push({ price: priceId, quantity });
-
-    if (!shippingRateIds && product.shippingRateIds.length > 0) {
-      shippingRateIds = product.shippingRateIds;
-    }
+    products.push(product);
   }
 
   if (currencies.size !== 1) {
@@ -88,7 +82,7 @@ export function planCheckout(
   return {
     ok: true,
     lineItems,
-    shippingRateIds: (shippingRateIds ?? defaultShippingRateIds).slice(0, MAX_SHIPPING_OPTIONS),
+    products,
     currency: [...currencies][0],
   };
 }

@@ -33,8 +33,15 @@ const LARGE_RATES: RateSpec[] = [
   { key: 'large-standard', name: 'Large parcel, standard (test)', amount: 4500, min: 5, max: 10 },
   { key: 'large-express', name: 'Large parcel, express (test)', amount: 7500, min: 2, max: 4 },
 ];
+const US_SMALL_RATES: RateSpec[] = [
+  { key: 'us-small-standard', name: 'US parcel, standard (test)', amount: 3000, min: 5, max: 10 },
+  { key: 'us-small-express', name: 'US parcel, express (test)', amount: 5500, min: 2, max: 4 },
+];
+const US_LARGE_RATES: RateSpec[] = [
+  { key: 'us-large-standard', name: 'US large parcel, standard (test)', amount: 9000, min: 7, max: 14 },
+];
 
-function products(largeRateIds: string[]): ProductSpec[] {
+function products(largeRateIds: string[], usLargeRateIds: string[]): ProductSpec[] {
   return [
     {
       key: 'mask',
@@ -73,6 +80,7 @@ function products(largeRateIds: string[]): ProductSpec[] {
         handle: 'test-canvas-commission',
         category: 'commissions',
         shipping_rates: largeRateIds.join(','),
+        shipping_rates_us: usLargeRateIds.join(','),
       },
       colours: [[40, 0, 0]],
     },
@@ -241,16 +249,22 @@ async function main() {
   for (const spec of SMALL_RATES) smallRateIds.push(await upsertShippingRate(stripe, spec));
   const largeRateIds: string[] = [];
   for (const spec of LARGE_RATES) largeRateIds.push(await upsertShippingRate(stripe, spec));
+  const usSmallRateIds: string[] = [];
+  for (const spec of US_SMALL_RATES) usSmallRateIds.push(await upsertShippingRate(stripe, spec));
+  const usLargeRateIds: string[] = [];
+  for (const spec of US_LARGE_RATES) usLargeRateIds.push(await upsertShippingRate(stripe, spec));
 
   console.log('Products:');
-  for (const spec of products(largeRateIds)) {
+  for (const spec of products(largeRateIds, usLargeRateIds)) {
     const product = await upsertProduct(stripe, spec);
     console.log(`  ${product.id}  ${spec.brand.padEnd(12)} ${spec.name}`);
   }
 
   console.log('\nAdd to .env.local:');
-  console.log(`STRIPE_DEFAULT_SHIPPING_RATES=${smallRateIds.join(',')}`);
-  console.log(`(large-parcel rates on the canvas: ${largeRateIds.join(',')})`);
+  console.log(`SHOP_SHIP_TO_COUNTRIES=CA,US`);
+  console.log(`STRIPE_SHIPPING_RATES_CA=${smallRateIds.join(',')}`);
+  console.log(`STRIPE_SHIPPING_RATES_US=${usSmallRateIds.join(',')}`);
+  console.log(`(canvas rates: Canada ${largeRateIds.join(',')}; US ${usLargeRateIds.join(',')})`);
 
   await reportTax(stripe);
 }

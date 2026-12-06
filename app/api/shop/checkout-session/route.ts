@@ -1,15 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type Stripe from 'stripe';
-import { parseCheckoutItems, parseIdList, planCheckout } from '@/app/lib/checkout';
+import { parseCheckoutItems, parseShipToCountry, planCheckout } from '@/app/lib/checkout';
+import { resolveShippingRates, shipToCountries } from '@/app/lib/shipping';
 import { loadFreshCatalogue } from '@/app/lib/shop';
 import { getShopBrand, getStripe, isStripeConfigured } from '@/app/lib/stripe';
 
 export const dynamic = 'force-dynamic';
 
-function shipToCountries(): Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[] {
-  const list = parseIdList(process.env.SHOP_SHIP_TO_COUNTRIES ?? 'CA').map((c) => c.toUpperCase());
-  return (list.length > 0 ? list : ['CA']) as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[];
-}
+type AllowedCountry = Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry;
 
 export async function POST(request: NextRequest) {
   if (!isStripeConfigured()) {
@@ -28,29 +26,32 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Your cart is empty or invalid.' }, { status: 400 });
   }
 
+  const country = parseShipToCountry(body, shipToCountries(process.env));
+  if (!country) {
+    return NextResponse.json({ error: 'Please choose a country we ship to.' }, { status: 400 });
+  }
+
   const catalogue = await loadFreshCatalogue();
   if (!catalogue.ok) {
     return NextResponse.json({ error: catalogue.error }, { status: 502 });
   }
 
-  const plan = planCheckout(
-    items,
-    catalogue.products,
-    parseIdList(process.env.STRIPE_DEFAULT_SHIPPING_RATES)
-  );
+  const plan = planCheckout(items, catalogue.products);
   if (!plan.ok) {
     return NextResponse.json({ error: plan.error }, { status: 409 });
   }
 
-  // Never fall back to free shipping: a missing STRIPE_DEFAULT_SHIPPING_RATES is a config error.
-  if (plan.shippingRateIds.length === 0) {
-    console.error('checkout-session: no shipping rates configured (STRIPE_DEFAULT_SHIPPING_RATES)');
+  // Never fall back to free shipping: a country without rates is a configuration error.
+  const shippingRateIds = resolveShippingRates(country, plan.products, process.env);
+  if (shippingRateIds.length === 0) {
+    console.error(`checkout-session: no shipping rates configured for ${country}`);
     return NextResponse.json(
       { error: 'Checkout is temporarily unavailable. Please try again later.' },
       { status: 503 }
     );
   }
 
+  const brand = getShopBrand();
   const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || request.nextUrl.origin;
 
   try {
@@ -59,12 +60,13 @@ export async function POST(request: NextRequest) {
       ui_mode: 'embedded_page',
       line_items: plan.lineItems,
       automatic_tax: { enabled: true },
-      shipping_address_collection: { allowed_countries: shipToCountries() },
-      shipping_options: plan.shippingRateIds.map((shipping_rate) => ({ shipping_rate })),
+      // Only addresses in the chosen country are accepted, so only its rates can apply.
+      shipping_address_collection: { allowed_countries: [country as AllowedCountry] },
+      shipping_options: shippingRateIds.map((shipping_rate) => ({ shipping_rate })),
       billing_address_collection: 'auto',
       phone_number_collection: { enabled: false },
-      metadata: { brand: getShopBrand() },
-      payment_intent_data: { metadata: { brand: getShopBrand() } },
+      metadata: { brand, ship_to_country: country },
+      payment_intent_data: { metadata: { brand } },
       return_url: `${origin}/shop/checkout/complete?session_id={CHECKOUT_SESSION_ID}`,
     });
 

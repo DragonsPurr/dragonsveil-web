@@ -59,6 +59,7 @@ describe('toShopProduct', () => {
           category: 'commissions',
           one_of_a_kind: 'true',
           shipping_rates: 'shr_a, shr_b',
+          shipping_rates_us: 'shr_us',
         },
       }),
       'dragonsveil'
@@ -75,7 +76,7 @@ describe('toShopProduct', () => {
       unitAmount: 13000,
       currency: 'cad',
       oneOfAKind: true,
-      shippingRateIds: ['shr_a', 'shr_b'],
+      shippingRatesByCountry: { CA: ['shr_a', 'shr_b'], US: ['shr_us'] },
     });
   });
 

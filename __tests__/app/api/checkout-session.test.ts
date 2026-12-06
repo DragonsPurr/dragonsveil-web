@@ -63,13 +63,15 @@ beforeEach(() => {
   jest.clearAllMocks();
   configured = true;
   process.env.STRIPE_DEFAULT_SHIPPING_RATES = 'shr_small_1, shr_small_2';
+  delete process.env.STRIPE_SHIPPING_RATES_CA;
+  delete process.env.STRIPE_SHIPPING_RATES_US;
   process.env.SHOP_SHIP_TO_COUNTRIES = 'CA';
   delete process.env.NEXT_PUBLIC_SITE_URL;
   setCatalogue([
     { id: 'prod_mask', priceId: 'price_mask' },
     { id: 'prod_earrings', priceId: 'price_earrings', amount: 2800 },
     { id: 'prod_ooak', priceId: 'price_ooak', metadata: { one_of_a_kind: 'true' } },
-    { id: 'prod_canvas', priceId: 'price_canvas', amount: 13000, metadata: { shipping_rates: 'shr_large_1,shr_large_2' } },
+    { id: 'prod_canvas', priceId: 'price_canvas', amount: 13000, metadata: { shipping_rates: 'shr_large_1,shr_large_2', shipping_rates_us: 'shr_us_large' } },
     { id: 'prod_usd', priceId: 'price_usd', currency: 'usd' },
     { id: 'prod_donut', priceId: 'price_donut', brand: 'hipsterdonut' },
   ]);
@@ -162,6 +164,56 @@ describe('POST /api/shop/checkout-session', () => {
     const res = await post({ items: [{ priceId: 'price_canvas', quantity: 1 }] });
     expect(res.status).toBe(200);
     expect(sessionsCreate.mock.calls[0][0].shipping_options).toHaveLength(2);
+  });
+
+  describe('shipping to more than one country', () => {
+    beforeEach(() => {
+      process.env.SHOP_SHIP_TO_COUNTRIES = 'CA,US';
+      process.env.STRIPE_SHIPPING_RATES_US = 'shr_us_1,shr_us_2';
+    });
+
+    it.each([
+      ['no country', undefined],
+      ['an unsupported country', 'GB'],
+      ['a non-string country', 7],
+    ])('rejects %s with 400', async (_label, country) => {
+      const res = await post({ items: [{ priceId: 'price_mask', quantity: 1 }], country });
+      expect(res.status).toBe(400);
+      expect(sessionsCreate).not.toHaveBeenCalled();
+    });
+
+    it('limits a US session to US addresses and US rates', async () => {
+      const res = await post({ items: [{ priceId: 'price_mask', quantity: 1 }], country: 'us' });
+      expect(res.status).toBe(200);
+      const params = sessionsCreate.mock.calls[0][0];
+      expect(params.shipping_address_collection).toEqual({ allowed_countries: ['US'] });
+      expect(params.shipping_options).toEqual([{ shipping_rate: 'shr_us_1' }, { shipping_rate: 'shr_us_2' }]);
+      expect(params.metadata).toEqual({ brand: 'dragonsveil', ship_to_country: 'US' });
+    });
+
+    it('limits a Canadian session to Canadian addresses and rates', async () => {
+      await post({ items: [{ priceId: 'price_mask', quantity: 1 }], country: 'CA' });
+      const params = sessionsCreate.mock.calls[0][0];
+      expect(params.shipping_address_collection).toEqual({ allowed_countries: ['CA'] });
+      expect(params.shipping_options).toEqual([
+        { shipping_rate: 'shr_small_1' },
+        { shipping_rate: 'shr_small_2' },
+      ]);
+    });
+
+    it("uses a product's own US rates for a US session", async () => {
+      await post({ items: [{ priceId: 'price_canvas', quantity: 1 }], country: 'US' });
+      expect(sessionsCreate.mock.calls[0][0].shipping_options).toEqual([{ shipping_rate: 'shr_us_large' }]);
+    });
+
+    it('refuses a country that has no rates instead of shipping free', async () => {
+      const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      delete process.env.STRIPE_SHIPPING_RATES_US;
+      const res = await post({ items: [{ priceId: 'price_mask', quantity: 1 }], country: 'US' });
+      expect(res.status).toBe(503);
+      expect(sessionsCreate).not.toHaveBeenCalled();
+      spy.mockRestore();
+    });
   });
 
   it('reads the catalogue fresh on every request', async () => {
