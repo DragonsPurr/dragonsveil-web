@@ -4,7 +4,7 @@ import { cache } from 'react';
 import type Stripe from 'stripe';
 import { getShopBrand, getStripe, isStripeConfigured } from '@/app/lib/stripe';
 import type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
-import { parseIdList } from '@/app/lib/checkout';
+import { productShippingRates } from '@/app/lib/shipping';
 
 export { formatMoney } from '@/app/lib/shop-pricing';
 export type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
@@ -15,7 +15,8 @@ export type { ShopCategoryNavItem, ShopProduct } from '@/app/lib/shop-types';
  *   handle           optional — URL slug; defaults to a slug of the product name
  *   category         optional — category slug, e.g. "masks" (shown title-cased in the nav)
  *   one_of_a_kind    optional — "true" caps quantity at 1 and archives the product once sold
- *   shipping_rates   optional — comma-separated shr_ IDs offered when this item is in the cart
+ *   shipping_rates_<country>  optional — comma-separated shr_ IDs for this item shipped to that
+ *                    country, e.g. shipping_rates_us. The older `shipping_rates` key means Canada.
  */
 
 type ShopError = { ok: false; error: string; code: 'missing_config' | 'api_error' };
@@ -74,7 +75,7 @@ export function toShopProduct(product: Stripe.Product, brand: string): ShopProdu
     unitAmount: price.unit_amount,
     currency: price.currency,
     oneOfAKind: product.metadata?.one_of_a_kind === 'true',
-    shippingRateIds: parseIdList(product.metadata?.shipping_rates),
+    shippingRatesByCountry: productShippingRates(product.metadata),
   };
 }
 

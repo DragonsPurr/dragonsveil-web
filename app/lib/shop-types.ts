@@ -12,8 +12,8 @@ export type ShopProduct = {
   currency: string;
   /** One-off pieces: quantity is capped at 1 and the product is archived after it sells. */
   oneOfAKind: boolean;
-  /** Stripe shipping rate IDs specific to this product (e.g. oversized canvases). */
-  shippingRateIds: string[];
+  /** Stripe shipping rate IDs specific to this product, by destination country (e.g. oversized canvases). */
+  shippingRatesByCountry: Record<string, string[]>;
 };
 
 export type ShopCategoryNavItem = {

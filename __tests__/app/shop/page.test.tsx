@@ -39,7 +39,7 @@ describe('Shop page', () => {
           unitAmount: 4500,
           currency: 'cad',
           oneOfAKind: false,
-          shippingRateIds: [],
+          shippingRatesByCountry: {},
         },
       ],
       count: 1,

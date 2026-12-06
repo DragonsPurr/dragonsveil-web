@@ -17,13 +17,14 @@ Run typecheck, lint and tests before every commit. Don't commit `.next/`, `next-
 Medusa was removed. The shop is built directly on Stripe:
 
 - **Catalogue** = active Stripe products whose `metadata.brand` equals `SHOP_BRAND` (default `dragonsveil`) and whose `default_price` is an active one-time price. The Stripe account is **shared across Dragon's Purr brands**, so always filter by brand. Never list or modify other brands' products.
-- Product metadata: `handle` (URL slug), `category` (Browse menu slug), `one_of_a_kind` (`"true"` caps qty at 1 and archives after sale), `shipping_rates` (comma-separated `shr_` IDs; the first cart item that has them wins, otherwise `STRIPE_DEFAULT_SHIPPING_RATES`).
+- Product metadata: `handle` (URL slug), `category` (Browse menu slug), `one_of_a_kind` (`"true"` caps qty at 1 and archives after sale), `shipping_rates_<country>` (comma-separated `shr_` IDs for that destination, e.g. `shipping_rates_us`; the older `shipping_rates` means Canada; the first cart item that has them wins, otherwise `STRIPE_SHIPPING_RATES_<country>`, with Canada falling back to `STRIPE_DEFAULT_SHIPPING_RATES`).
 - Key files:
   - `app/lib/stripe.ts`: server-only Stripe client and brand
   - `app/lib/shop.ts`: catalogue loading/mapping (`toShopProduct`, `loadCatalogue`)
   - `app/lib/shop-types.ts`: client-safe types; never import `stripe` or `server-only` modules from client components
   - `app/lib/checkout.ts`: pure request parsing + `planCheckout` (validates against the live catalogue; never trust client prices)
-  - `app/api/shop/checkout-session/route.ts`: creates the Embedded Checkout session (`ui_mode: 'embedded_page'`, `automatic_tax`, shipping to `SHOP_SHIP_TO_COUNTRIES`)
+  - `app/lib/shipping.ts`: ship-to countries and per-country rate resolution
+  - `app/api/shop/checkout-session/route.ts`: creates the Embedded Checkout session (`ui_mode: 'embedded_page'`, `automatic_tax`) for the one country the customer picked from `SHOP_SHIP_TO_COUNTRIES`. Embedded checkout can't swap rates by address (`permissions.update_shipping_details` is deprecated for it), so the country is chosen before the session is created.
   - `app/api/stripe/webhook/route.ts`: verifies the signature; archives sold one-of-a-kind products
   - `components/shop/CartProvider.tsx`: localStorage cart (`dv-cart-v1`), mounted only on `/shop/*` via `app/LayoutSwitcher.tsx`
   - `app/shop/checkout/complete/page.tsx`: return page; clears the cart when the session is complete
