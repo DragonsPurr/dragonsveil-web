@@ -54,6 +54,14 @@ describe('Navigation', () => {
     expect(shopLink).not.toHaveAttribute('target', '_blank');
   });
 
+  it('Donate link goes to Sunnybrook in a new tab', () => {
+    render(<Navigation />);
+    const donate = screen.getByRole('link', { name: /^donate$/i });
+    expect(donate).toHaveAttribute('href', 'https://donate.sunnybrook.ca/');
+    expect(donate).toHaveAttribute('target', '_blank');
+    expect(donate).not.toHaveAttribute('aria-current');
+  });
+
   it('does not render social links when the list is empty', () => {
     render(<Navigation socialLinks={[]} />);
     expect(screen.queryByRole('list', { name: /social links/i })).not.toBeInTheDocument();
