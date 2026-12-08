@@ -26,8 +26,8 @@ export default function Home() {
               Dragon&apos;s Purr Crafts and Sundry
             </a>
           </strong>{' '}
-          brand that specializes in crafting handmade and designed masquerade masks, fascinators, and
-          various other accessories.
+          brand that specializes in crafting bespoke canvas art, handmade and designed masquerade masks,
+          fascinators, and various other accessories.
         </p>
       </div>
     </div>
