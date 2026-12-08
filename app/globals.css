@@ -39,6 +39,8 @@
 @utility dp-about-portrait-wrap {
   /* About page: purple tint over portrait (see --dv-dark-purple) */
   @apply relative isolate w-full max-w-[500px] rounded-full overflow-hidden;
+  /* Feathered edge: fade the portrait (and its tint) out toward the rim */
+  mask-image: radial-gradient(circle closest-side, #000 90%, transparent 100%);
   /* Hue/saturation tint — reads more “purple” than multiply alone */
   &::before {
     content: '';
