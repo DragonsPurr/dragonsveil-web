@@ -13,7 +13,8 @@ const siteInfo = {
   phone: "+1 (289) 269-2529",
   address: '608-26 Carluke Crescent, Toronto, ON M2L 2J2',
   hours: 'Monday - Friday: 9:00 AM - 5:00 PM',
-  description: "Dragon's Veil is a Toronto-Based Creative Duo that makes things",
+  description:
+    "Dragon's Veil Creations is a Dragon's Purr Crafts and Sundry brand that specializes in crafting bespoke canvas art, handmade and designed masquerade masks, fascinators, and various other accessories.",
 };
 
 const logoTypes = {
