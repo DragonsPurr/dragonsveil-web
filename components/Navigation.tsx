@@ -7,12 +7,15 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-const navLinks = [
+type NavLink = { href: string; label: string; external?: boolean };
+
+const navLinks: NavLink[] = [
   { href: '/', label: 'Home' },
   { href: '/about', label: 'About' },
   { href: '/portfolio', label: 'Portfolio' },
   { href: '/shop', label: 'Shop' },
   { href: '/contact', label: 'Contact' },
+  { href: 'https://donate.sunnybrook.ca/', label: 'Donate', external: true },
 ];
 
 type NavigationProps = {
@@ -111,22 +114,36 @@ export function Navigation({ embedded = false, socialLinks = [] }: NavigationPro
       ? 'text-(--dv-light-purple) no-underline hover:text-(--dv-light-purple) focus:text-(--dv-light-purple)'
       : 'dp-link';
 
-  const renderNavLink = (href: string, label: string) => {
-    const active = isActive(href);
+  const renderNavLink = ({ href, label, external }: NavLink, extraClass = '', onClick?: () => void) => {
+    if (external) {
+      return (
+        <a
+          key={href}
+          href={href}
+          className={`${linkClass(false)}${extraClass}`}
+          onClick={onClick}
+          {...externalLinkAttributes}
+        >
+          {label}
+        </a>
+      );
+    }
 
+    const active = isActive(href);
     return (
       <Link
         key={href}
         href={href}
         aria-current={active ? 'page' : undefined}
-        className={linkClass(active)}
+        className={`${linkClass(active)}${extraClass}`}
+        onClick={onClick}
       >
         {label}
       </Link>
     );
   };
 
-  const navLinksContent = <>{navLinks.map(({ href, label }) => renderNavLink(href, label))}</>;
+  const navLinksContent = <>{navLinks.map((link) => renderNavLink(link))}</>;
 
   return (
     <nav
@@ -185,20 +202,11 @@ export function Navigation({ embedded = false, socialLinks = [] }: NavigationPro
               {menuOpen && (
                 <div className="absolute right-0 top-full mt-2 w-max max-w-[80vw] rounded-lg border border-(--dv-light-purple) bg-black/95 px-4 py-3 flex flex-col gap-3 text-left">
                   <div className="flex flex-col gap-3 items-start">
-                    {navLinks.map(({ href, label }) => {
-                      const active = isActive(href);
-                      return (
-                        <Link
-                          key={href}
-                          href={href}
-                          aria-current={active ? 'page' : undefined}
-                          className={`${linkClass(active)} self-start whitespace-nowrap text-sm md:text-base`}
-                          onClick={() => setMenuOpen(false)}
-                        >
-                          {label}
-                        </Link>
-                      );
-                    })}
+                    {navLinks.map((link) =>
+                      renderNavLink(link, ' self-start whitespace-nowrap text-sm md:text-base', () =>
+                        setMenuOpen(false),
+                      ),
+                    )}
                   </div>
                 </div>
               )}
