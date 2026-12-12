@@ -63,7 +63,9 @@ export async function POST(request: NextRequest) {
       // Only addresses in the chosen country are accepted, so only its rates can apply.
       shipping_address_collection: { allowed_countries: [country as AllowedCountry] },
       shipping_options: shippingRateIds.map((shipping_rate) => ({ shipping_rate })),
-      billing_address_collection: 'auto',
+      // Always collect a full billing address. With 'auto', Stripe asks only for what the card
+      // needs (often just a ZIP code for US cards), so US orders had no billing address.
+      billing_address_collection: 'required',
       phone_number_collection: { enabled: false },
       metadata: { brand, ship_to_country: country },
       payment_intent_data: { description: plan.description, metadata: { brand } },
