@@ -225,6 +225,13 @@ describe('POST /api/shop/checkout-session', () => {
       expect(params.metadata).toEqual({ brand: 'dragonsveil', ship_to_country: 'US' });
     });
 
+    it.each(['US', 'CA'])('collects full shipping and billing addresses for %s', async (country) => {
+      await post({ items: [{ priceId: 'price_mask', quantity: 1 }], country });
+      const params = sessionsCreate.mock.calls[0][0];
+      expect(params.shipping_address_collection).toEqual({ allowed_countries: [country] });
+      expect(params.billing_address_collection).toBe('required');
+    });
+
     it('limits a Canadian session to Canadian addresses and rates', async () => {
       await post({ items: [{ priceId: 'price_mask', quantity: 1 }], country: 'CA' });
       const params = sessionsCreate.mock.calls[0][0];
