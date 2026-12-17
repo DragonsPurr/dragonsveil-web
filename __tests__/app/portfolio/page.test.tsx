@@ -81,7 +81,7 @@ describe('Portfolio page', () => {
       await screen.findByAltText('Test photo');
       const group = screen.getByRole('group', { name: /filter by art type/i });
       expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([
-        'All', 'Canvas/Wall Art', 'Masquerade Masks', 'Miscellaneous',
+        'All', 'Canvas/Wall Art', 'Masquerade Masks', 'Jewelry', 'Miscellaneous',
       ]);
       expect(within(group).getByRole('button', { pressed: true })).toHaveTextContent('All');
     });
