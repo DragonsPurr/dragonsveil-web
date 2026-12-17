@@ -6,6 +6,7 @@
 export const PORTFOLIO_MEDIUMS = [
   { value: 'canvas-wall-art', title: 'Canvas/Wall Art' },
   { value: 'masquerade-masks', title: 'Masquerade Masks' },
+  { value: 'jewelry', title: 'Jewelry' },
   { value: 'miscellaneous', title: 'Miscellaneous' },
 ] as const;
 

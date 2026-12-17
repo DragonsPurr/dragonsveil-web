@@ -29,3 +29,7 @@ npx sanity dev
 ```
 
 Your content will be stored in the same project; ensure `NEXT_PUBLIC_SANITY_PROJECT_ID` and `NEXT_PUBLIC_SANITY_DATASET` match that project and dataset.
+
+## Batch editing
+
+The Studio's **Batch edit** tool (`components/PortfolioBatchEdit.tsx`) changes the art type or NSFW status of several portfolio items at once. Changes apply to the published item straight away, and to its draft if it has one; other unpublished edits in the draft stay unpublished.
