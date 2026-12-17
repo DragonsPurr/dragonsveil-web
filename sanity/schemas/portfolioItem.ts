@@ -1,3 +1,4 @@
+import { PORTFOLIO_MEDIUMS } from '../../app/lib/portfolio-mediums';
 import type { ReactNode } from 'react';
 
 export const portfolioItem = {
@@ -26,6 +27,16 @@ export const portfolioItem = {
       description: 'Description for the image (used as caption).',
     },
     {
+      name: 'medium',
+      title: 'Art type',
+      type: 'string',
+      options: {
+        list: PORTFOLIO_MEDIUMS.map(({ value, title }) => ({ value, title })),
+        layout: 'radio',
+      },
+      description: 'Which portfolio filter this appears under. Items without one only show under "All".',
+    },
+    {
       name: 'nsfw',
       title: 'NSFW',
       type: 'boolean',
@@ -40,11 +51,22 @@ export const portfolioItem = {
     },
   ],
   preview: {
-    select: { title: 'title', media: 'image', nsfw: 'nsfw' },
-    prepare({ title, media, nsfw }: { title?: string | null; media?: unknown; nsfw?: boolean | null }) {
+    select: { title: 'title', media: 'image', medium: 'medium', nsfw: 'nsfw' },
+    prepare({
+      title,
+      media,
+      medium,
+      nsfw,
+    }: {
+      title?: string | null;
+      media?: unknown;
+      medium?: string | null;
+      nsfw?: boolean | null;
+    }) {
+      const mediumTitle = PORTFOLIO_MEDIUMS.find(({ value }) => value === medium)?.title ?? 'No art type';
       return {
         title: title || 'Untitled',
-        subtitle: nsfw ? 'NSFW' : undefined,
+        subtitle: nsfw ? `${mediumTitle} · NSFW` : mediumTitle,
         media: media as ReactNode,
       };
     },

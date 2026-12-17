@@ -57,7 +57,8 @@ export function LayoutSwitcher({
           className={
             isHome
               ? 'w-full max-w-7xl mx-auto h-full flex items-center justify-center min-h-0'
-              : 'w-full max-w-7xl mx-auto'
+              : // Pages are centred vertically when short; `data-align="top"` inside one pins it to the top.
+                'w-full max-w-7xl mx-auto has-data-[align=top]:self-start'
           }
         >
           {children}
