@@ -24,7 +24,7 @@ describe('GET /api/portfolio', () => {
   it('serves only SFW items by default', async () => {
     const res = await GET(request('page=1'));
     expect(res.status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('coalesce(nsfw, false) == $nsfw'), { nsfw: false });
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('coalesce(nsfw, false) == $nsfw'), { nsfw: false, medium: null });
   });
 
   it('refuses NSFW items without the age confirmation cookie', async () => {
@@ -36,6 +36,22 @@ describe('GET /api/portfolio', () => {
   it('serves NSFW items once the visitor confirmed their age', async () => {
     const res = await GET(request('page=1&nsfw=1', 'dv-age-ok=1'));
     expect(res.status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), { nsfw: true });
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), { nsfw: true, medium: null });
+  });
+
+  it('filters both the count and the page by art type', async () => {
+    const res = await GET(request('page=1&medium=masquerade-masks'));
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [query, params] of fetchMock.mock.calls) {
+      expect(query).toContain('medium == $medium');
+      expect(params).toMatchObject({ nsfw: false, medium: 'masquerade-masks' });
+    }
+  });
+
+  it('rejects an unknown art type', async () => {
+    const res = await GET(request('page=1&medium=nope'));
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

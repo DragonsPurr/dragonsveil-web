@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import Portfolio from '@/app/portfolio/page';
 
 describe('Portfolio page', () => {
@@ -73,6 +73,54 @@ describe('Portfolio page', () => {
     const projectLink = screen.getByRole('link', { name: /view project/i });
     expect(projectLink).toHaveAttribute('href', 'https://example.com/project');
     expect(projectLink).toHaveAttribute('target', '_blank');
+  });
+
+  describe('art type filters', () => {
+    it('offers All plus each art type, with All selected', async () => {
+      render(<Portfolio />);
+      await screen.findByAltText('Test photo');
+      const group = screen.getByRole('group', { name: /filter by art type/i });
+      expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'All', 'Canvas/Wall Art', 'Masquerade Masks', 'Miscellaneous',
+      ]);
+      expect(within(group).getByRole('button', { pressed: true })).toHaveTextContent('All');
+    });
+
+    it('fetches the chosen type from page 1, and All clears it', async () => {
+      render(<Portfolio />);
+      fireEvent.click(await screen.findByRole('button', { name: /next page/i }));
+      await waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/portfolio?page=2'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Masquerade Masks' }));
+      await waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/portfolio?page=1&medium=masquerade-masks'));
+      expect(screen.getByRole('button', { name: 'Masquerade Masks' })).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(screen.getByRole('button', { name: 'All' }));
+      await waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/portfolio?page=1'));
+      await screen.findByAltText('Test photo');
+    });
+
+    it('ignores a slow response for a filter that is no longer selected', async () => {
+      const respond: Record<string, () => void> = {};
+      global.fetch = jest.fn(
+        (url: string) =>
+          new Promise((resolve) => {
+            respond[url] = () =>
+              resolve({
+                ok: true,
+                json: () =>
+                  Promise.resolve({ ...mockPhotosResponse, photos: [{ ...mockPhotosResponse.photos[0], title: url }] }),
+              });
+          })
+      ) as jest.Mock;
+      render(<Portfolio />);
+      fireEvent.click(screen.getByRole('button', { name: 'Miscellaneous' }));
+      const current = '/api/portfolio?page=1&medium=miscellaneous';
+      await act(async () => respond[current]());
+      await act(async () => respond['/api/portfolio?page=1']());
+      expect(screen.getByAltText(current)).toBeInTheDocument();
+      expect(screen.queryByAltText('/api/portfolio?page=1')).not.toBeInTheDocument();
+    });
   });
 
   describe('slideshow', () => {

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Image, { getImageProps } from 'next/image';
+import { PORTFOLIO_MEDIUMS, type PortfolioMedium } from '@/app/lib/portfolio-mediums';
 
 const PHOTOS_PER_PAGE = 18;
 
@@ -58,6 +59,11 @@ interface PortfolioData {
   total: number;
 }
 
+const FILTERS: readonly { value: PortfolioMedium | null; title: string }[] = [
+  { value: null, title: 'All' },
+  ...PORTFOLIO_MEDIUMS,
+];
+
 type PortfolioGalleryProps = {
   /** Show the age-gated NSFW items instead of the public ones. */
   nsfw?: boolean;
@@ -66,22 +72,39 @@ type PortfolioGalleryProps = {
 export function PortfolioGallery({ nsfw = false }: PortfolioGalleryProps) {
   const [data, setData] = useState<PortfolioData>({ photos: [], page: 1, pages: 0, total: 0 });
   const [page, setPage] = useState(1);
+  const [medium, setMedium] = useState<PortfolioMedium | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalPhoto, setModalPhoto] = useState<PortfolioPhoto | null>(null);
 
   useEffect(() => {
+    // Set on cleanup so a slow response for a previous filter or page can't replace the current one.
+    let stale = false;
     setLoading(true);
     setError(null);
-    fetch(`/api/portfolio?page=${page}${nsfw ? '&nsfw=1' : ''}`)
+    fetch(`/api/portfolio?page=${page}${medium ? `&medium=${medium}` : ''}${nsfw ? '&nsfw=1' : ''}`)
       .then((res) => {
         if (!res.ok) return res.json().then((body: { error?: string }) => Promise.reject(new Error(body.error || res.statusText)));
         return res.json();
       })
-      .then(setData)
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [page, nsfw]);
+      .then((body: PortfolioData) => {
+        if (!stale) setData(body);
+      })
+      .catch((err: Error) => {
+        if (!stale) setError(err.message);
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [page, medium, nsfw]);
+
+  const selectMedium = (next: PortfolioMedium | null) => {
+    setMedium(next);
+    setPage(1);
+  };
 
   const closeModal = useCallback(() => setModalPhoto(null), []);
 
@@ -119,7 +142,26 @@ export function PortfolioGallery({ nsfw = false }: PortfolioGalleryProps) {
     'block w-full min-w-0 aspect-square overflow-hidden rounded-lg bg-gray-800/60 focus:outline-hidden focus:ring-2 focus:ring-red-600 focus:ring-offset-2 focus:ring-offset-black cursor-pointer';
 
   return (
-    <div className="container mx-auto">
+    // Top-aligned so the filters stay put when a short result set would otherwise be centred.
+    <div className="container mx-auto" data-align="top">
+      <div className="mb-8 flex flex-wrap justify-center gap-3" role="group" aria-label="Filter by art type">
+        {FILTERS.map(({ value, title }) => (
+          <button
+            key={title}
+            type="button"
+            onClick={() => selectMedium(value)}
+            aria-pressed={medium === value}
+            className={`rounded-full border px-4 py-1.5 font-cinzel text-base transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-(--dv-light-purple) focus-visible:ring-offset-2 focus-visible:ring-offset-black ${
+              medium === value
+                ? 'border-(--dv-dark-purple) bg-(--dv-dark-purple) text-white'
+                : 'border-(--dv-gray-600) text-gray-300 hover:border-(--dv-light-purple) hover:text-white'
+            }`}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+
       {error && (
         <div className="mb-6 rounded-lg bg-red-900/50 border border-red-700 px-4 py-3 text-red-200" role="alert">
           {error}

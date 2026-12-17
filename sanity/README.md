@@ -7,7 +7,7 @@ The portfolio page reads content of type **`portfolioItem`** from your Sanity da
 If you already have a Sanity project (e.g. at [sanity.io/manage](https://sanity.io/manage)), add a document type that matches this schema:
 
 - **Type name:** `portfolioItem`
-- **Fields:** `title` (string), `image` (image), `url` (optional url)
+- **Fields:** `title` (string), `image` (image), `description` (text), `medium` (string; values in `app/lib/portfolio-mediums.ts`), `nsfw` (boolean), `url` (optional url)
 
 Then set in this app’s `.env.local`:
 
